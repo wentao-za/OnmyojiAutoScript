@@ -170,6 +170,11 @@ class ScriptTask(BaseExploration):
             self.screenshot()
             if not self.appear(self.I_E_EXPLORATION_CLICK):
                 matched = False
+                # 建房确认后画面会短暂回显入口页, 主循环据此重入本函数; 此时房间已建好,
+                # 难度随房间一同锁定, 继续等难度探针必然空转到超时(坑位 66)。
+                if self.match_page_once(pages.page_battle_team):
+                    logger.info('探索：已进入队伍房间，难度随房间锁定，跳过难度确认')
+                    return
                 continue
             if self.appear(self.I_EXP_CREATE_TEAM) == hard:
                 if matched:
