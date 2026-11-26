@@ -27,6 +27,14 @@ class ShareSecretTimeout(Exception):
 class ScriptTask(GameUi, GeneralBattle, SwitchSoul, SecretAssets):
     lay_list = ['壹', '贰', '叁', '肆', '伍', '陆', '柒', '捌', '玖', '拾']
 
+    # 「未通关」文字框左上角 → 同一行层名首字窗口左上角的固定偏移。
+    # 两者落在同一个行块内，相对位置不随列表滑动变化；素材 O_SE_LAYER_1 的
+    # 宽高（44x39）够用，x/y 每次由这里覆盖（与 confirm_layer 推勾玉窗口同一手法）。
+    # 崩溃帧实测：text_pos=(438,189)、层名窗口取 (210,150)，即 (-228,-39)；
+    # 这里放宽到 (-226,-40) 留 2px 余量，OCR 读出干净的「肆」（分数 1.000），
+    # 不会带上后面的「·」。
+    LAYER_NAME_OFFSET = (-226, -40)
+
     # 秘闻分享整段超时（秒）。正常路径（进秘闻 → 点分享 → 点微信 → 领奖励）
     # 约 20~40 秒，取 120 秒留足转场与网络余量。
     # 超时即放弃分享，不抛异常、不重试：分享只是附赠环节，若放任它触发 device 层
@@ -258,6 +266,27 @@ class ScriptTask(GameUi, GeneralBattle, SwitchSoul, SecretAssets):
                 logger.warning('分享奖励未出现，可能本周已领取过')
                 return False
 
+    def layer_by_name(self, text_pos) -> int or None:
+        """认层名首字（壹～拾）反解层数，认不出返回 None。
+
+        窗口位置由「未通关」文字框推出，和 confirm_layer 推勾玉窗口是同一套做法：
+        素材 O_SE_LAYER_1 只有宽高生效，x/y 每次在这里覆盖。
+        比「勾玉数量 // 7」稳：汉字是单个大字、与层数一一对应，不需要算术，
+        也不受勾玉数字位数影响（7 / 28 / 70 都是一位数窗口装不下的问题）。
+        """
+        self.O_SE_LAYER_1.roi[0] = int(text_pos[0]) + self.LAYER_NAME_OFFSET[0]
+        self.O_SE_LAYER_1.roi[1] = int(text_pos[1]) + self.LAYER_NAME_OFFSET[1]
+        level = self.O_SE_LAYER_1.ocr(self.device.image)
+        if not isinstance(level, str) or not level:
+            logger.info('层名未识别到，改用勾玉推算层数')
+            return None
+        for char in level:
+            if char in self.match_layer:
+                logger.info(f'层名 {level} → 第 {self.match_layer[char]} 层')
+                return self.match_layer[char]
+        logger.warning(f'层名 {level} 不在 壹～拾 之内，改用勾玉推算层数')
+        return None
+
     def find_battle(self, screenshot: bool = False) -> int or None:
         """
         自动寻找挑战的层数并且选定 , 找不到会向下划一点
@@ -266,11 +295,15 @@ class ScriptTask(GameUi, GeneralBattle, SwitchSoul, SecretAssets):
 
         def confirm_layer(ocr_target: RuleOcr, roi=None) -> int or None:
             """
-            检查层数， 启用函数check_layer
-            :param ocr_target:
-            :param roi:
-            :return:
+            检查层数：先认层名，认不出再按勾玉数量 // 7 推算
+            :param ocr_target: 勾玉素材（只有宽高生效，x/y 会被覆盖）
+            :param roi: 「未通关」文字框
+            :return: 层数，两条路都认不出时返回 None
             """
+            if roi:
+                layer = self.layer_by_name(roi)
+                if layer:
+                    return layer
             ocr_target.roi[0] = int(roi[0]) - 118
             ocr_target.roi[1] = int(roi[1]) + 37
             # print(f'检测到的未通过ROI: {roi}')
