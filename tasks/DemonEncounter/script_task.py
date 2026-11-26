@@ -233,24 +233,46 @@ class ScriptTask(GameUi, GeneralBattle, DemonEncounterAssets, SwitchSoul):
                 return
             if not find_boss():
                 continue
-            if enter_boss():
+            if not enter_boss():
+                fail_count += 1
+                continue
+            if self._wait_boss_battle():
                 break
             fail_count += 1
+            logger.warning(f'本次挑战未开战，重新寻找首领（第 {fail_count}/5 次）')
 
+        self._finish_boss_result()
+
+    def _wait_boss_battle(self) -> bool:
+        """等待集结开战并结算本场战斗。
+
+        :return: True 表示本场已打完并结算；False 表示集结被解散或等待超时，调用方需重新找首领
+        """
         logger.info('Boss battle confirm and enter')
         self.device.stuck_record_clear()
         # 等待挑战, 5秒也是等
         time.sleep(5)
         refresh_timer = Timer(280)
+        idle_rounds = 0
         while True:
             self.screenshot()
             if self.appear(self.I_BOSS_DONE_CHECK):
-                break
+                return True
+            # 人数不足解散弹窗叠在集结界面上，独立判定且先于集结分支，避免被 gather 分支一直吃掉
+            if self.appear(self.I_BOSS_DISMISS):
+                logger.warning('集结已解散：人数不足，退出重选首领')
+                self._close_boss_dismiss()
+                return False
             if self.appear(self.I_BOSS_GATHER):
                 if not refresh_timer.started() or refresh_timer.reached():
                     self.device.stuck_record_clear()
                     self.device.stuck_record_add('BATTLE_STATUS_S')
-                    logger.info('Boss Gathering...')
+                    idle_rounds += 1
+                    logger.info(f'Boss Gathering... (idle {idle_rounds}/3)')
+                    if idle_rounds >= 3:
+                        logger.warning('集结连续 3 次心跳未开战，放弃本次挑战并退出重选首领')
+                        self._close_boss_dismiss()
+                        return False
                     refresh_timer.reset()
                 sleep(2)
                 continue
@@ -259,6 +281,7 @@ class ScriptTask(GameUi, GeneralBattle, DemonEncounterAssets, SwitchSoul):
                 self.device.stuck_record_clear()
                 self.device.stuck_record_add('BATTLE_STATUS_S')
                 refresh_timer.reset()
+                idle_rounds = 0
                 sleep(2)
                 continue
             if self.appear(self.I_PREPARE_HIGHLIGHT):
@@ -273,7 +296,30 @@ class ScriptTask(GameUi, GeneralBattle, DemonEncounterAssets, SwitchSoul):
             logger.info('Unknown scene Or Boss fight failed.waiting for Prepare_Button appear...')
             self.wait_until_appear(self.I_PREPARE_HIGHLIGHT, wait_time=2)
 
-        self._finish_boss_result()
+    def _close_boss_dismiss(self):
+        """点确定关闭人数不足解散弹窗，并退回逢魔之时地图。
+
+        确定键复用 I_BOSS_CONFIRM：appear() 命中后会把 roi_front 改写为实际命中框
+        （image.py:193-197 _update_roi_front），coord() 随即在该命中框内取点，
+        因此点击区自动等于识别区，不受 JSON 里 roi_front 配置值影响。
+        注意必须走 appear_then_click，裸 click(I_BOSS_CONFIRM) 会吃配置值而点偏。
+        """
+        deadline = time.monotonic() + 10
+        while time.monotonic() < deadline:
+            self.screenshot()
+            if not self.appear(self.I_BOSS_DISMISS):
+                break
+            self.appear_then_click(self.I_BOSS_CONFIRM, interval=1)
+            sleep(0.5)
+        self.screenshot()
+        if self.appear(self.I_DE_BOSS):
+            return
+        if self.appear(self.I_UI_BACK_RED):
+            self.ui_click_until_disappear(self.I_UI_BACK_RED, interval=1, timeout=8, max_clicks=2)
+        self.screenshot()
+        if not self.appear(self.I_DE_BOSS):
+            self.goto_page(page_town)
+            self.goto_page(page_rwt)
 
     def _boss_result_visible(self):
         if not self.appear(self.I_BOSS_DONE_CHECK):

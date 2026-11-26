@@ -33,7 +33,7 @@ class DemonEncounterAssets:
 	# 集结挑战 
 	I_BOSS_FIRE = RuleImage(roi_front=(1062,549,100,100), roi_back=(1052,539,120,120), threshold=0.8, method="Template matching", profile="High", file="./tasks/DemonEncounter/boss/boss_boss_fire.png")
 	# description 
-	I_BOSS_CONFIRM = RuleImage(roi_front=(671,400,175,61), roi_back=(408,367,464,132), threshold=0.8, method="Template matching", profile="High", file="./tasks/DemonEncounter/boss/boss_boss_confirm.png")
+	I_BOSS_CONFIRM = RuleImage(roi_front=(671,400,175,61), roi_back=(408,367,469,156), threshold=0.8, method="Template matching", profile="High", file="./tasks/DemonEncounter/boss/boss_boss_confirm.png")
 	# 已选中 
 	I_BOSS_SELECTED = RuleImage(roi_front=(543,339,37,41), roi_back=(543,339,37,41), threshold=0.8, method="Template matching", profile="High", file="./tasks/DemonEncounter/boss/boss_boss_selected.png")
 	# 还没选中 
@@ -52,6 +52,8 @@ class DemonEncounterAssets:
 	I_BOSS_WAIT = RuleImage(roi_front=(490,50,350,150), roi_back=(490,50,350,150), threshold=0.8, method="Template matching", profile="High", file="./tasks/DemonEncounter/boss/boss_boss_wait.png")
 	# 战斗结束标识，左下角有战绩按钮 
 	I_BOSS_DONE_CHECK = RuleImage(roi_front=(0,450,100,130), roi_back=(0,450,100,130), threshold=0.8, method="Template matching", profile="High", file="./tasks/DemonEncounter/boss/boss_boss_done_check.png")
+	# 人数不足解散弹窗正文（因人数不足本次挑战解散，请阴阳师大人另觅机会） 
+	I_BOSS_DISMISS = RuleImage(roi_front=(420,282,440,72), roi_back=(400,262,482,268), threshold=0.8, method="Template matching", profile="High", file="./tasks/DemonEncounter/boss/boss_boss_dismiss.png")
 
 
 	# Ocr Rule Assets

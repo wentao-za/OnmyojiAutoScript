@@ -73,7 +73,7 @@
     "itemName": "boss_confirm",
     "imageName": "boss_boss_confirm.png",
     "roiFront": "671,400,175,61",
-    "roiBack": "408,367,464,132",
+    "roiBack": "408,367,469,156",
     "method": "Template matching",
     "threshold": 0.8,
     "profile": "High",
@@ -168,5 +168,15 @@
     "threshold": 0.8,
     "profile": "High",
     "description": "战斗结束标识，左下角有战绩按钮"
+  },
+  {
+    "itemName": "boss_dismiss",
+    "imageName": "boss_boss_dismiss.png",
+    "roiFront": "420,282,440,72",
+    "roiBack": "400,262,482,268",
+    "method": "Template matching",
+    "threshold": 0.8,
+    "profile": "High",
+    "description": "人数不足解散弹窗正文（因人数不足本次挑战解散，请阴阳师大人另觅机会）"
   }
 ]
