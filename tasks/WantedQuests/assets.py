@@ -118,9 +118,9 @@ class WantedQuestsAssets:
 	# 悬赏追踪页面第四个前往 
 	I_GOTO_4 = RuleImage(roi_front=(1068,511,75,31), roi_back=(1039,497,113,65), threshold=0.8, method="Template matching", profile="Default", file="./tasks/WantedQuests/wq/wq_goto_4.png")
 	# 庭院悬赏任务界面 单个任务点开后 已追踪状态 
-	I_WQ_TRACE_ONE_ENABLE = RuleImage(roi_front=(1141,587,84,88), roi_back=(1118,565,146,146), threshold=0.8, method="Template matching", profile="Default", file="./tasks/WantedQuests/wq/wq_trace_one_enable.png")
+	I_WQ_TRACE_ONE_ENABLE = RuleImage(roi_front=(1149,557,84,88), roi_back=(1114,536,146,146), threshold=0.8, method="Template matching", profile="Default", file="./tasks/WantedQuests/wq/wq_trace_one_enable.png")
 	# 庭院悬赏任务界面 单个任务点开后 未追踪状态 
-	I_WQ_TRACE_ONE_DISABLE = RuleImage(roi_front=(1146,591,84,88), roi_back=(1102,570,163,135), threshold=0.8, method="Template matching", profile="Default", file="./tasks/WantedQuests/wq/wq_trace_one_disable.png")
+	I_WQ_TRACE_ONE_DISABLE = RuleImage(roi_front=(1149,564,84,88), roi_back=(1103,543,163,135), threshold=0.8, method="Template matching", profile="Default", file="./tasks/WantedQuests/wq/wq_trace_one_disable.png")
 	# 庭院悬赏任务界面 单个任务点开后的界面 是否为现世任务标志 
 	I_WQ_TRACE_ONE_REALWORLD = RuleImage(roi_front=(1148,574,94,92), roi_back=(991,412,288,308), threshold=0.8, method="Template matching", profile="High", file="./tasks/WantedQuests/wq/wq_trace_one_realworld.png")
 
