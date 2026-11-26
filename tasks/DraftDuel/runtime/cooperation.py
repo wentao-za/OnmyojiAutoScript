@@ -62,6 +62,7 @@ class DraftDuelCooperationMixin:
                    'offer': getattr(self, '_draft_offer', None),
                    'pick_decision': getattr(self, '_draft_pick_decision', None),
                    'lineup_plan': getattr(self, '_draft_lineup_plan', None),
+                   'peer_rescued': list(getattr(self, '_draft_peer_rescued', ())),
                    'draft_rounds': list(getattr(self, '_draft_transcript', {}).values())}
         if payload != getattr(self, '_draft_published_state', None):
             runtime.publish_battle_state('DraftDuel', peer, self._draft_session, payload)
@@ -73,6 +74,7 @@ class DraftDuelCooperationMixin:
         if data.get('abort_reason'):
             self._leave_draft_team(f"协同方已结束本轮：{data['abort_reason']}", success=False)
             return False
+        self._adopt_peer_rescued_roster(data.get('peer_rescued'), allow_partial=allow_partial)
         self._draft_peer_offer = data.get('offer')
         self._draft_peer_decision = data.get('pick_decision')
         self._draft_peer_lineup_plan = data.get('lineup_plan')
@@ -81,8 +83,18 @@ class DraftDuelCooperationMixin:
         rounds = data.get('rounds', [])
         if ((not allow_partial and len(picks) != 5) or len(picks) > 5 or
                 len(set(picks)) != len(picks) or any(normalize_name(n) != n for n in picks)):
-            self._log_sync_wait(f'协同脚本 {peer} 的五名式神名单不完整或包含未知名称')
-            return False
+            rescued = () if allow_partial else self._usable_peer_rescued_roster()
+            if not rescued:
+                self._log_sync_wait(f'协同脚本 {peer} 的五名式神名单不完整或包含未知名称')
+                return False
+            # 对侧发不满五名（通常是它自己的阵容详情没打开），改用本机在房间页
+            # 读到的队友五人，先让上阵表算得出来。只在本轮内有效，选人阶段不触发。
+            logger.warning(f'DraftDuel 采用房间页读到的队友名单 {list(rescued)}'
+                           f'（协同方仅发布 {len(picks)} 名）')
+            picks = list(rescued)
+            # 对方名单都发布不全，其部署轮次记录同样不可信；留着会让下面的 rounds
+            # 校验直接失败，也会把错名带进 mate_locked。
+            rounds = []
         if (len(rounds) > 3 or any(r.get('name') not in picks or
                                  r.get('round') not in range(1, 4) or r.get('slot') not in range(1, 7)
                                  for r in rounds) or
@@ -127,6 +139,48 @@ class DraftDuelCooperationMixin:
                 logger.info(f'DraftDuel 协同名单已就绪：{peer}')
             self._draft_sync_wait_reason = None
         return same_game if require_small_game else True
+
+    def _adopt_peer_rescued_roster(self, hint, allow_partial=False):
+        """采纳对侧在房间页读到的本机名单（仅在本机名单不完整时）。
+
+        名单只存在于游戏画面上，协同通道原本只有「我自己的五名」一个字段。于是
+        单边恢复成功就会锁死：读到对方名单的一方无法把这份名单送出去（2026-11-22
+        oas1 已读到 oas2 的完整五人，仍等到 600s 超时）。这里接收对侧发回的
+        `peer_rescued`（「我读到的你」），补上缺失的那条通道。
+
+        门禁：只认房间页的完整校验（选人阶段 allow_partial=True 时本机名单本来
+        就在增长，不能覆盖）；恰好 5 名、互不重复、全部可归一化、与本机已有记录
+        至少重合 1 个（防止把对方阵容误当自己的）、且本机确实不足 5 名。
+        """
+        if allow_partial:
+            return
+        if not isinstance(hint, (list, tuple)) or len(hint) != 5 or len(set(hint)) != 5:
+            return
+        if any(not isinstance(name, str) or normalize_name(name) != name for name in hint):
+            return
+        own = tuple(getattr(self, 'draft_selected', ()))
+        if len(own) >= 5 or tuple(hint) == own:
+            return
+        if own and not set(hint) & set(own):
+            return
+        logger.warning(f'DraftDuel 采纳对侧读到的本机名单 {list(own)} -> {list(hint)}')
+        self.draft_selected = list(hint)
+        self._save_draft_checkpoint('rank')
+
+    def _usable_peer_rescued_roster(self):
+        """取本次大轮从房间页读到的队友名单，用作「对方发布名单不完整」时的兜底。
+
+        只认同一大轮内采集、五名齐全且与本机名单无交集的结果；否则返回空元组，
+        让调用方退回原来的等待逻辑。
+        """
+        rescued = tuple(getattr(self, '_draft_peer_rescued', ()))
+        if len(rescued) != 5 or len(set(rescued)) != 5:
+            return ()
+        if getattr(self, '_draft_peer_rescued_round', -1) != getattr(self, 'draft_big_round', 0):
+            return ()
+        if not set(rescued).isdisjoint(getattr(self, 'draft_selected', ())):
+            return ()
+        return rescued
 
     def _captain_selection(self, number, names, template_keys=None):
         """队员上报候选；决策绑定双方已选前缀和候选，拒绝旧轮指令。"""
@@ -206,6 +260,8 @@ class DraftDuelCooperationMixin:
         名单以弹窗 OCR 为准；`_draft_transcript` 仅在对应列 OCR 失败时回填
         （实测存在「日志确认选人、游戏实际未生效」的偏差，记录不可全信）。
         识别结果不完整或含未知名称时保守放弃，维持现有等待/超时行为。
+        队友视图的名单不再丢弃：归一化后留存在 `_draft_peer_rescued`，随 payload 的
+        `peer_rescued` 字段送给对端（对端名单不完整时采纳为本机名单）。
         """
         deadline = time.monotonic() + 30
         own = list(getattr(self, 'draft_selected', []))
@@ -252,6 +308,15 @@ class DraftDuelCooperationMixin:
             logger.warning(f'DraftDuel 中止名单恢复：本方与队友名单出现交集 {overlap}，'
                            f'疑似读到对方视图，保持原名单')
             return
+        # 队友名单原本只打一行日志就随函数返回丢弃，导致「一边读成功」救不了另一边。
+        # 先在这里留存（本机名单随后即使失败也不影响这条），由 payload 的
+        # peer_rescued 送给对端。队友视图必须关闭 transcript 回填——那是本机的选人记录。
+        peer_final = (self._canonical_rescued_roster(peer_names, use_transcript=False)
+                      if peer_names else None)
+        if peer_final and not set(peer_final) & {name for name in names if name}:
+            self._draft_peer_rescued = tuple(peer_final)
+            self._draft_peer_rescued_round = getattr(self, 'draft_big_round', 0)
+            logger.info(f'DraftDuel 已留存队友名单 {list(peer_final)}，待发布')
         final = self._canonical_rescued_roster(names)
         if final is None:
             return
@@ -272,9 +337,13 @@ class DraftDuelCooperationMixin:
             names.append(str(rule.ocr(self.device.image) or '').strip())
         return names
 
-    def _canonical_rescued_roster(self, names):
-        """OCR 五列 → 归一化名单；失败列用 transcript 同轮记录回填，仍失败则放弃。"""
-        transcript = getattr(self, '_draft_transcript', {})
+    def _canonical_rescued_roster(self, names, use_transcript=True):
+        """OCR 五列 → 归一化名单；失败列用 transcript 同轮记录回填，仍失败则放弃。
+
+        use_transcript=False 用于队友视图：`_draft_transcript` 是本机的选人记录，
+        拿它回填对方的列会张冠李戴。
+        """
+        transcript = getattr(self, '_draft_transcript', {}) if use_transcript else {}
         final = []
         for index, raw in enumerate(names):
             name = normalize_name(raw) if raw else None

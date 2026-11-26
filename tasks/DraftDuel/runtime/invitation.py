@@ -225,10 +225,20 @@ class DraftDuelInvitationMixin:
                 # 队友退出或队长被系统转移后，本机看到的是「战」而不是「等待中」。
                 # 连续两帧确认，避免「等待中」单帧漏识别被当成队长；确认后直接接管开战，
                 # 否则只会空转到 MEMBER_START_TIMEOUT。
-                self._draft_captain_frames = getattr(self, '_draft_captain_frames', 0) + 1
-                if self._draft_captain_frames >= RUNTIME_CAPTAIN_CONFIRM_FRAMES:
-                    logger.warning('DraftDuel 运行时身份变为队长(队友已退出或队长已转移), 转入队长开战')
-                    return self._start_as_captain()
+                if self.appear(self.I_EMPTY_TEAMMATE):
+                    # 大轮结束后房间解散：队员独自在大厅同样满足「战」且无「等待中」，
+                    # 但座位是「+」空位＝当前没有队友组队。此时应继续等队长重邀，
+                    # 接管点「战」会变成单人匹配（野队）；归零重新计数。
+                    self._draft_captain_frames = 0
+                    if not getattr(self, '_draft_empty_seat_logged', False):
+                        self._draft_empty_seat_logged = True
+                        logger.info('DraftDuel 座位为「+」空位，当前未与队友组队，不接管开战，继续等待邀请')
+                else:
+                    self._draft_empty_seat_logged = False
+                    self._draft_captain_frames = getattr(self, '_draft_captain_frames', 0) + 1
+                    if self._draft_captain_frames >= RUNTIME_CAPTAIN_CONFIRM_FRAMES:
+                        logger.warning('DraftDuel 运行时身份变为队长(队友已退出或队长已转移), 转入队长开战')
+                        return self._start_as_captain()
             else:
                 self._draft_captain_frames = 0
             now = time.monotonic()

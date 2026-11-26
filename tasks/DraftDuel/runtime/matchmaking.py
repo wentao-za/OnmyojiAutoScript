@@ -11,6 +11,11 @@ from tasks.Component.GeneralBattle.assets import GeneralBattleAssets
 # 再出现才解锁（2026-11-18 oas1 实测第 3/4 小局分别空转 308s/312s 后靠一记取消爬出）。
 MATCH_INTERRUPT_FRAMES = 10
 
+# 每个大轮允许的「房间页名单恢复」次数。原实现每轮只给一次机会，弹窗没点开
+# （阵容条落点是随机采样，实测 (802,41) 未命中）就白烧掉全部机会，直接等到 600s 超时。
+# 失败后 `_draft_sync_fail_since` 清零需重新累计 5s，天然形成 ≥5s 间隔。
+ROSTER_RESCUE_LIMIT = 4
+
 
 class DraftDuelMatchmakingMixin:
     def _match_battle(self) -> bool | str:
@@ -125,14 +130,26 @@ class DraftDuelMatchmakingMixin:
                         # 「协同方还没发布」这类瞬态白烧掉每大轮唯一一次机会。
                         if getattr(self, '_draft_sync_fail_since', None) is None:
                             self._draft_sync_fail_since = now
+                        rescue_round = getattr(self, 'draft_big_round', 0)
+                        if getattr(self, '_draft_roster_rescue_round', -1) != rescue_round:
+                            self._draft_roster_rescue_round = rescue_round
+                            self._draft_roster_rescue_count = 0
                         if (now - self._draft_sync_fail_since >= 5
-                                and getattr(self, '_draft_roster_rescue_round', -1)
-                                != getattr(self, 'draft_big_round', 0)):
-                            self._draft_roster_rescue_round = getattr(self, 'draft_big_round', 0)
-                            logger.info('DraftDuel 名单同步已连续失败 5s，触发房间页名单恢复')
+                                and getattr(self, '_draft_roster_rescue_count', 0)
+                                < ROSTER_RESCUE_LIMIT):
+                            self._draft_roster_rescue_count = getattr(
+                                self, '_draft_roster_rescue_count', 0) + 1
+                            logger.info('DraftDuel 名单同步已连续失败 5s，触发房间页名单恢复'
+                                        f'（本大轮第{self._draft_roster_rescue_count}'
+                                        f'/{ROSTER_RESCUE_LIMIT}次）')
                             self._rescue_roster_from_room()
-                            # 本轮机会已用完：清空计时，下一大轮重新累计 5s。
+                            # 失败后重新累计 5s，再决定要不要用下一次机会。
                             self._draft_sync_fail_since = None
+                        elif (getattr(self, '_draft_roster_rescue_count', 0) >= ROSTER_RESCUE_LIMIT
+                              and getattr(self, '_draft_rescue_exhausted_round', -1) != rescue_round):
+                            self._draft_rescue_exhausted_round = rescue_round
+                            logger.warning('DraftDuel 本大轮房间页名单恢复次数已用尽，'
+                                           '改为等待协同方补齐名单')
                     if now >= progress_deadline:
                         logger.warning('DraftDuel 等待协同方名单超时')
                         return False
@@ -144,6 +161,12 @@ class DraftDuelMatchmakingMixin:
                     try:
                         if self._selection_cooperation_enabled():
                             if not self._prepare_captain_lineup():
+                                # 这条 continue 原先绕过了下面的 progress_deadline 检查，
+                                # 队员等不到上阵表就会无限空转（2026-11-22 oas2 实测
+                                # 空转 34 分钟、日志每秒一行、不退出也不重启）。
+                                if now >= progress_deadline:
+                                    logger.warning('DraftDuel 等待队长下发首次上阵名单超时')
+                                    return False
                                 self._log_sync_wait('等待队长下发首次上阵名单')
                                 time.sleep(0.3)
                                 continue

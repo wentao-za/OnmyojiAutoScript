@@ -305,6 +305,15 @@ def normalize_name(name: str, catalog: Mapping[str, Entry] = CATALOG) -> str | N
     if value in canonical:
         return canonical[value]
     if len(value) < 3:
+        # 两字式神无法做莱文斯坦近似，只能靠整名映射。百科名列表（NAME_ALIASES）
+        # 与选人实测误读表（OCR_NAME_ALIASES）里的人工条目正是为此准备的，但此前
+        # 被这道短名保护挡在外面、从未生效（2026-11-22 实测：OCR 读「萤草」→ None，
+        # 房间页阵容详情整单放弃）。这里只放行两字键，单字仍保守放弃。
+        if len(value) == 2:
+            for aliases in (NAME_ALIASES, OCR_NAME_ALIASES):
+                target = aliases.get(value)
+                if target in catalog and target != value:
+                    return target
         return None
     value = value.replace('灶门称豆子', '灶门祢豆子')
     for aliases in (NAME_ALIASES, OCR_NAME_ALIASES):

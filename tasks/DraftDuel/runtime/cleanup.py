@@ -4,6 +4,7 @@ import time
 from module.exception import TaskEnd
 from module.logger import logger
 from tasks.GameUi.assets import GameUiAssets
+from tasks.GameUi.default_pages import page_main, random_click
 from tasks.GameUi.page import page_town
 from tasks.GlobalGame.assets import GlobalGameAssets
 from tasks.GameUi.draft_duel_navigation import handle_draft_duel_exit
@@ -25,14 +26,24 @@ class DraftDuelCleanupMixin:
         self._finalize_round_stats(completed=False, reason=reason)
         self.set_next_run(task='DraftDuel', finish=success, success=success)
         deadline = time.monotonic() + 30
+        last_blank_click = 0.0
         while True:
             self.device.stuck_record_clear()
             self.screenshot()
-            if self.appear(GameUiAssets.I_CHECK_TOWN):
+            # 队员退队落点是庭院，I_CHECK_TOWN 等不到，庭院判据一并认
+            if self.appear(GameUiAssets.I_CHECK_TOWN) or page_main.recognizer.evaluate(self):
                 break
             if time.monotonic() >= deadline:
                 raise TaskEnd(f'协同对弈{reason}，离队返回町中未确认')
-            handle_draft_duel_exit(self)
+            # 番胜结算层只有「点击屏幕继续」，没有按钮可点：handle_draft_duel_exit
+            # 对它完全无效，层留到任务结束会压暗庭院，使下一个任务页面识别失败。
+            if self.appear(self.I_FIGHT_RESULT):
+                if time.monotonic() - last_blank_click >= 1.5:
+                    logger.info('DraftDuel 番胜结算层驻留，点击屏幕关闭')
+                    self.click(random_click(ltrb=(True, False, True, False)))
+                    last_blank_click = time.monotonic()
+            else:
+                handle_draft_duel_exit(self)
             time.sleep(0.3)
         self._clear_draft_checkpoint()
         self.config.notifier.push(title='协同对弈', content=f'{reason}，已离队返回町中并结束任务。')
