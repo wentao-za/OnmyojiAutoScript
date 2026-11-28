@@ -81,7 +81,8 @@ def _put_response(queue, request_id: str, ok: bool, code: str = "", message: str
         pass
 
 
-def _handle_commands(command_queue, response_queue, latest_frame) -> bool:
+def _handle_commands(command_queue, response_queue, latest_frame, device=None) -> bool:
+    """处理采集命令；device 传入时支持 capture_now（当场截图，不取缓存帧）。"""
     stop_requested = False
     while True:
         try:
@@ -92,6 +93,31 @@ def _handle_commands(command_queue, response_queue, latest_frame) -> bool:
         command_type = str(command.get("type", "")).strip()
         if command_type == "stop":
             stop_requested = True
+            continue
+
+        if command_type == "capture_now":
+            request_id = str(command.get("request_id", "")).strip()
+            output_file = str(command.get("output_file", "")).strip()
+            if not request_id or not output_file:
+                continue
+            if device is None:
+                _put_response(response_queue, request_id, False, "no_device", "画面尚未就绪，无法截图")
+                continue
+            try:
+                frame = device.screenshot()
+            except Exception as error:
+                _put_response(response_queue, request_id, False, "capture_failed", _format_error_message(error))
+                continue
+            image = cv2.cvtColor(frame, cv2.COLOR_RGB2BGR)
+            try:
+                # imencode + tofile：非 ASCII 路径下 cv2.imwrite 会静默失败
+                ok, buf = cv2.imencode(".png", image)
+                if not ok:
+                    raise OSError("PNG 编码失败")
+                buf.tofile(output_file)
+                _put_response(response_queue, request_id, True)
+            except Exception as error:
+                _put_response(response_queue, request_id, False, "capture_failed", _format_error_message(error))
             continue
 
         if command_type != "capture":
@@ -114,13 +140,13 @@ def _handle_commands(command_queue, response_queue, latest_frame) -> bool:
     return stop_requested
 
 
-def _sleep_with_commands(seconds: float, command_queue, response_queue, latest_frame) -> bool:
+def _sleep_with_commands(seconds: float, command_queue, response_queue, latest_frame, device=None) -> bool:
     deadline = time.time() + max(0.0, seconds)
     while time.time() < deadline:
-        if _handle_commands(command_queue, response_queue, latest_frame):
+        if _handle_commands(command_queue, response_queue, latest_frame, device):
             return True
         time.sleep(min(0.05, max(0.0, deadline - time.time())))
-    return _handle_commands(command_queue, response_queue, latest_frame)
+    return _handle_commands(command_queue, response_queue, latest_frame, device)
 
 
 def run_annotator_capture_worker(
@@ -155,7 +181,7 @@ def run_annotator_capture_worker(
     try:
         config = Config(config_name=config_name)
         while True:
-            if _handle_commands(command_queue, response_queue, latest_frame):
+            if _handle_commands(command_queue, response_queue, latest_frame, device):
                 break
 
             if device is None:
@@ -197,6 +223,7 @@ def run_annotator_capture_worker(
                             command_queue,
                             response_queue,
                             latest_frame,
+                            device,
                         ):
                             break
                         continue
@@ -238,6 +265,7 @@ def run_annotator_capture_worker(
                         command_queue,
                         response_queue,
                         latest_frame,
+                        device,
                     ):
                         break
                     continue
@@ -266,7 +294,7 @@ def run_annotator_capture_worker(
                     },
                 )
 
-            if _sleep_with_commands(interval, command_queue, response_queue, latest_frame):
+            if _sleep_with_commands(interval, command_queue, response_queue, latest_frame, device):
                 break
     except Exception:
         final_state = "error"
@@ -278,7 +306,7 @@ def run_annotator_capture_worker(
         )
     finally:
         _release_device(device)
-        _handle_commands(command_queue, response_queue, latest_frame)
+        _handle_commands(command_queue, response_queue, latest_frame, device)
         if final_state == "error":
             _put_state(
                 state_queue,

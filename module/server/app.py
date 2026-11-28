@@ -17,6 +17,7 @@ from module.server.script_router import script_app
 from module.server.stats_router import stats_app
 from module.server.storage_stats_router import storage_stats_app
 from module.server.tool_router import tool_app
+from module.server.script_screenshot import screenshot_app
 from module.server.chesslineup_router import chesslineup_app
 from starlette import status
 from starlette.responses import JSONResponse
@@ -52,6 +53,7 @@ app.include_router(stats_app)
 app.include_router(storage_stats_app)
 app.include_router(log_app)
 app.include_router(tool_app)
+app.include_router(screenshot_app)
 app.include_router(chesslineup_app)
 
 app.mount('/tool/chesslineup/static', StaticFiles(directory=str(

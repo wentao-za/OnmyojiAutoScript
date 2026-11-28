@@ -353,6 +353,19 @@ async def script_task_log(script_name: str):
 
 # -------------------------------------- websocket --------------------------------------
 
+def _screenshot_state(script_name: str) -> dict:
+    """当前实例的截图权限（随 ws 状态一起下发，供 OASX 置灰「截图」按钮）。
+
+    模拟器实例运行中不允许截图（会与运行中实例抢截图通道）；桌面客户端模式始终允许。
+    """
+    try:
+        from module.server.script_screenshot import screenshot_service
+        return screenshot_service.permission(script_name)
+    except Exception as e:
+        logger.warning(f'[{script_name}] screenshot permission unavailable: {e}')
+        return {"screenshot_allowed": False, "screenshot_reason": "截图服务不可用"}
+
+
 @script_app.websocket("/ws/{script_name}")
 async def websocket_endpoint(websocket: WebSocket, script_name: str):
     if script_name not in mm.script_process:
@@ -369,12 +382,16 @@ async def websocket_endpoint(websocket: WebSocket, script_name: str):
         schedule_data = config.get_schedule_data()
         await script_process.send_json(websocket, {"schedule": schedule_data})
         log_ws_event(f"ws[{script_name}] connect response: {schedule_data}")
+        screenshot_state = _screenshot_state(script_name)
+        await script_process.send_json(websocket, screenshot_state)
+        log_ws_event(f"ws[{script_name}] connect screenshot: {screenshot_state}")
         while True:
             # 初次进入，广播state schedule
             data = await websocket.receive_text()
             log_ws_event(f"ws[{script_name}] msg: {data}")
             if data == 'get_state':
                 await script_process.broadcast_state({"state": script_process.state})
+                await script_process.broadcast_state(_screenshot_state(script_name))
                 log_ws_event(f"ws[{script_name}] response: {script_process.state}")
             elif data == 'get_schedule':
                 config = mm.config_cache(script_name)
@@ -384,8 +401,11 @@ async def websocket_endpoint(websocket: WebSocket, script_name: str):
                 log_ws_event(f"ws[{script_name}] response: {schedule_data}")
             elif data == 'start':
                 await script_process.start()
+                # 起停后截图权限会变（模拟器运行中禁止截图），随状态一起刷新
+                await script_process.broadcast_state(_screenshot_state(script_name))
             elif data == 'stop':
                 await script_process.stop()
+                await script_process.broadcast_state(_screenshot_state(script_name))
 
     except WebSocketDisconnect:
         log_ws_event(f"ws[{script_name}] disconnect", level="warning")
