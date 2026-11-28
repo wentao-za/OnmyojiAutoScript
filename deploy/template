@@ -80,6 +80,10 @@ Deploy:
     # OCR server worker count, 0 means auto detect
     # [Default] 0
     OcrServerWorkerCount: 0
+    # OCR model size, applied to the whole machine and shared by every account
+    # 'medium' for standard accuracy, 'small' for lower resource usage
+    # [Default] medium
+    OcrModel: medium
 
   Image:
     # Run image recognition as a service. This service is mandatory and all image rules use it.

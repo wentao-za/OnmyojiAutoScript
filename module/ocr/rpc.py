@@ -24,6 +24,14 @@ import zerorpc
 from module.exception import ScriptError
 from module.logger import logger
 from module.ocr.common import BoxedResult, OcrLogger
+from module.ocr.settings import (
+    DEFAULT_MODEL_SIZE,
+    MODEL_SIZE_SOURCE,
+    SUPPORTED_MODEL_SIZES,
+    model_size_label,
+    normalize_model_size,
+    other_model_size,
+)
 
 if TYPE_CHECKING:
     from module.ocr.ppocr import TextSystem
@@ -36,9 +44,14 @@ _OCR_MODEL_SIZE = "medium"
 _BUNDLED_MODEL_DIRS = (
     "PP-OCRv6_medium_det_onnx",
     "PP-OCRv6_medium_rec_onnx",
+    "PP-OCRv6_small_det_onnx",
+    "PP-OCRv6_small_rec_onnx",
 )
+# onnxruntime 引擎只读 onnx 权重 + yml 配置；inference.json 是 Paddle 引擎的 PIR
+# 程序，官方 bos 包本来就不带它，缺了照样能推理（2026-11-28 实测：只有 onnx+yml
+# 的目录被 PaddleX 直接判为文件齐全，推理结果正常）。所以它不作必需项，
+# 只在存在时校验能否解析。
 _BUNDLED_MODEL_FILES = (
-    "inference.json",
     "inference.onnx",
     "inference.yml",
 )
@@ -83,30 +96,34 @@ def _bundled_ocr_model_issues(official_models: Path | None = None) -> list[str]:
                     f"truncated:{relative_path}:{actual_size}<{minimum_size}"
                 )
                 continue
-            if filename == "inference.json":
-                try:
-                    json.loads(path.read_text(encoding="utf-8"))
-                except (OSError, UnicodeError, json.JSONDecodeError) as exc:
-                    issues.append(f"invalid-json:{relative_path}:{exc}")
+
+        optional_json = official_models / model_dir / "inference.json"
+        if optional_json.is_file():
+            try:
+                json.loads(optional_json.read_text(encoding="utf-8"))
+            except (OSError, UnicodeError, json.JSONDecodeError) as exc:
+                issues.append(f"invalid-json:{model_dir}/inference.json:{exc}")
     return issues
 
 
 def _download_bundled_ocr_models(cache_home: str) -> None:
-    """在独立进程中下载PaddleOCR medium ONNX模型到指定缓存。"""
+    """在独立进程中下载全部随包模型（medium + small）到指定缓存。"""
     os.environ["PADDLE_PDX_CACHE_HOME"] = cache_home
     os.environ["PADDLE_PDX_MODEL_SOURCE"] = "bos"
     os.environ["PADDLE_PDX_DISABLE_MODEL_SOURCE_CHECK"] = "True"
 
     from paddleocr import PaddleOCR
 
-    PaddleOCR(
-        text_detection_model_name="PP-OCRv6_medium_det",
-        text_recognition_model_name="PP-OCRv6_medium_rec",
-        engine="onnxruntime",
-        use_doc_orientation_classify=False,
-        use_doc_unwarping=False,
-        use_textline_orientation=False,
-    )
+    for model_size in SUPPORTED_MODEL_SIZES:
+        logger.info(f"下载 OCR 模型: {model_size}")
+        PaddleOCR(
+            text_detection_model_name=f"PP-OCRv6_{model_size}_det",
+            text_recognition_model_name=f"PP-OCRv6_{model_size}_rec",
+            engine="onnxruntime",
+            use_doc_orientation_classify=False,
+            use_doc_unwarping=False,
+            use_textline_orientation=False,
+        )
 
 
 def _remove_model_path(path: Path) -> None:
@@ -157,7 +174,7 @@ def _install_repaired_ocr_models(repair_cache: Path) -> None:
 
 
 def _repair_bundled_ocr_models() -> bool:
-    """下载并原子替换损坏的中模型资源。"""
+    """下载并原子替换损坏的随包模型资源。"""
     toolkit_dir = _bundled_ocr_cache_home().parent
     toolkit_dir.mkdir(parents=True, exist_ok=True)
     repair_cache = Path(
@@ -170,7 +187,7 @@ def _repair_bundled_ocr_models() -> bool:
         daemon=False,
     )
     try:
-        logger.warning("Downloading complete PaddleOCR medium model resources")
+        logger.warning("开始下载完整的 PaddleOCR 随包模型资源")
         process.start()
         process.join(timeout=_OCR_MODEL_DOWNLOAD_TIMEOUT_SECONDS)
         if process.is_alive():
@@ -185,7 +202,7 @@ def _repair_bundled_ocr_models() -> bool:
             logger.error(f"OCR model downloader exited with code {process.exitcode}")
             return False
         _install_repaired_ocr_models(repair_cache)
-        logger.info("PaddleOCR medium model resources repaired successfully")
+        logger.info("PaddleOCR 随包模型资源已修复")
         return True
     except Exception as exc:
         logger.exception(exc)
@@ -250,12 +267,18 @@ def _is_port_in_use(host: str, port: int) -> bool:
 @dataclass(slots=True)
 class OcrServerSettings:
     worker_count: int = 0
+    model_size: str = DEFAULT_MODEL_SIZE
 
     @classmethod
     def from_dict(cls, data: dict[str, Any] | None) -> "OcrServerSettings":
         if not data:
             return cls()
-        return cls(worker_count=int(data.get("worker_count", 0)))
+        return cls(
+            worker_count=int(data.get("worker_count", 0)),
+            model_size=normalize_model_size(
+                data.get("model_size"), source=MODEL_SIZE_SOURCE
+            ),
+        )
 
 
 class OcrTaskScheduler:
@@ -300,6 +323,11 @@ class OcrRuntime:
             self.settings = settings
         else:
             self.settings = OcrServerSettings.from_dict(settings)
+        self.settings.model_size = normalize_model_size(
+            self.settings.model_size, source=MODEL_SIZE_SOURCE
+        )
+        # 配置档位加载失败并回退到另一档时置 True，供 /home/ocr_server_info 暴露。
+        self._degraded = False
         self._scheduler = OcrTaskScheduler(self.settings.worker_count)
         self._thread_local = threading.local()
         self._lock = threading.Lock()
@@ -309,7 +337,11 @@ class OcrRuntime:
             "requests_succeeded": 0,
             "requests_failed": 0,
         }
-        logger.info(f"OCR runtime initialized (workers={self._scheduler.worker_count})")
+        logger.info(
+            f"OCR 运行时已初始化: 模型规格={self.settings.model_size}"
+            f"({model_size_label(self.settings.model_size)}), "
+            f"workers={self._scheduler.worker_count}, 来源={MODEL_SIZE_SOURCE}"
+        )
 
     def ping(self) -> bool:
         return True
@@ -319,23 +351,43 @@ class OcrRuntime:
             request_stats = dict(self._request_stats)
             loaded_worker_count = len(self._loaded_workers)
         return {
+            "model_size": self.settings.model_size,
+            "model_size_label": model_size_label(self.settings.model_size),
+            "model_degraded": self._degraded,
             "scheduler": self._scheduler.stats(),
             "request_stats": request_stats,
             "loaded_worker_count": loaded_worker_count,
         }
 
+    def _effective_model_size(self, model_size: Optional[str]) -> str:
+        """模型规格以服务端配置为准，客户端传值只用于发现不一致。
+
+        这样服务端进程内永远只会加载一档模型；多账号共用同一个服务时，
+        不会因为不同实例的请求把两档模型都常驻在内存里。
+        """
+        configured = self.settings.model_size
+        if model_size is None:
+            return configured
+        requested = normalize_model_size(model_size, fallback=configured)
+        if requested != configured:
+            logger.debug(
+                f"OCR 请求携带的模型规格 {requested} 与服务端配置 {configured} 不一致，"
+                f"按服务端配置执行"
+            )
+        return configured
+
     def ocr_single_line(
         self,
         image_bytes: bytes,
         save_log: bool = False,
-        model_size: str = "medium",
+        model_size: Optional[str] = None,
     ):
         image = self._decode_image(image_bytes)
         return self._run_request(
             self._ocr_single_line,
             image,
             save_log=bool(save_log),
-            model_size=_normalize_model_size(model_size),
+            model_size=self._effective_model_size(model_size),
         )
 
     def detect_and_ocr(
@@ -346,7 +398,7 @@ class OcrRuntime:
         box_thresh: Optional[float] = None,
         vertical: bool = False,
         save_log: bool = False,
-        model_size: str = "medium",
+        model_size: Optional[str] = None,
     ) -> List[Dict[str, Any]]:
         image = self._decode_image(image_bytes)
         return self._run_request(
@@ -357,21 +409,55 @@ class OcrRuntime:
             box_thresh=box_thresh,
             vertical=vertical,
             save_log=bool(save_log),
-            model_size=_normalize_model_size(model_size),
+            model_size=self._effective_model_size(model_size),
         )
 
     def shutdown(self) -> bool:
         self._scheduler.shutdown()
         return True
 
-    def warmup(self, model_size: str = "medium") -> bool:
-        """Load and run inference before reporting the worker ready."""
-        model_size = _normalize_model_size(model_size)
-        logger.info(f"Warming up OCR worker model: size={model_size}")
-        future = self._scheduler.submit(self._warm_model, model_size)
-        future.result()
-        logger.info(f"OCR worker model warmup completed: size={model_size}")
-        return True
+    def warmup(self, model_size: Optional[str] = None) -> bool:
+        """按配置预热模型，配置档位不可用时回退到另一档。
+
+        回退方向固定在「先保证能用」：标准模型坏了退精简是精度损失，必须显式告警；
+        精简模型坏了退标准只是变慢，告警即可。两档都不可用则直接抛错，
+        由调用方快速失败，不要拖到请求超时。
+        """
+        preferred = normalize_model_size(
+            model_size or self.settings.model_size, source=MODEL_SIZE_SOURCE
+        )
+        last_error: Optional[Exception] = None
+        for candidate in (preferred, other_model_size(preferred)):
+            logger.info(
+                f"预热 OCR 模型: {candidate}({model_size_label(candidate)})"
+            )
+            try:
+                future = self._scheduler.submit(self._warm_model, candidate)
+                future.result()
+            except Exception as exc:
+                last_error = exc
+                logger.warning(f"OCR 模型 {candidate} 加载失败: {exc}")
+                continue
+            if candidate != preferred:
+                self._degraded = True
+                self._log_model_fallback(preferred, candidate)
+            self.settings.model_size = candidate
+            logger.info(
+                f"OCR 模型已就绪: {candidate}({model_size_label(candidate)})"
+            )
+            return True
+        raise ScriptError(f"OCR 模型全部不可用，最后一次错误: {last_error}")
+
+    def _log_model_fallback(self, preferred: str, actual: str) -> None:
+        if preferred == "medium":
+            logger.warning(
+                f"标准模型 medium 不可用，已降级到 {actual}：识别精度可能下降，"
+                f"请检查 {MODEL_SIZE_SOURCE} 与 toolkit/.paddlex 下的模型文件"
+            )
+        else:
+            logger.warning(
+                f"精简模型 small 不可用，已回退到 {actual}：识别会变慢，精度不受影响"
+            )
 
     def _warm_model(self, model_size: str):
         model = self._get_model(model_size)
@@ -525,6 +611,9 @@ def _build_server_settings() -> dict[str, Any]:
     deploy_config = State.deploy_config
     return {
         "worker_count": int(deploy_config.OcrServerWorkerCount),
+        "model_size": normalize_model_size(
+            getattr(deploy_config, "OcrModel", None), source=MODEL_SIZE_SOURCE
+        ),
     }
 
 
@@ -754,9 +843,8 @@ def _normalize_model_size(model_size: str) -> str:
 
 
 def _ocr_request_timeout(model_size: str) -> float:
-    # 小模型第一次使用时可能需要下载并初始化，给低配设备留出启动时间。
-    if _normalize_model_size(model_size) == "small":
-        return _OCR_STARTUP_TIMEOUT_SECONDS
+    # 两档模型都随包，请求阶段不存在下载等待；长超时只留给服务端启动预热，
+    # 否则一次真正的 hang 会被 90s 的请求超时藏住。
     return _OCR_REQUEST_TIMEOUT_SECONDS
 
 

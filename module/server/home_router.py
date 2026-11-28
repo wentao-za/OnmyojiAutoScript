@@ -4,7 +4,7 @@
 import asyncio
 import json
 import threading
-from fastapi import APIRouter, Body
+from fastapi import APIRouter, Body, HTTPException
 from pathlib import Path
 
 from module.config.utils import write_file
@@ -45,6 +45,52 @@ async def image_server_info():
 async def ocr_server_info():
     ensure_ocr_server_ready()
     return get_ocr_client(refresh=True).get_server_info()
+
+
+@home_app.get('/ocr_model')
+async def ocr_model_get():
+    """读取全机生效的 OCR 模型规格（config/deploy.yaml 的 Ocr.OcrModel）。"""
+    from module.ocr.settings import (
+        DEFAULT_MODEL_SIZE,
+        MODEL_SIZE_LABELS,
+        MODEL_SIZE_SOURCE,
+        SUPPORTED_MODEL_SIZES,
+        get_ocr_model_size,
+    )
+
+    return {
+        'model': get_ocr_model_size(),
+        'default': DEFAULT_MODEL_SIZE,
+        'options': [
+            {'value': size, 'label': MODEL_SIZE_LABELS.get(size, size)}
+            for size in SUPPORTED_MODEL_SIZES
+        ],
+        'source': MODEL_SIZE_SOURCE,
+        'restart_required_hint': '修改后需重启 OAS 后端才会加载新模型',
+    }
+
+
+@home_app.put('/ocr_model')
+async def ocr_model_put(data: dict = Body(...)):
+    """写入 OCR 模型规格；全机唯一，不区分账号。"""
+    from module.ocr.settings import MODEL_SIZE_SOURCE, SUPPORTED_MODEL_SIZES
+    from module.server.setting import State
+
+    raw = (data or {}).get('model')
+    model = str(raw).strip().lower() if raw is not None else ''
+    if model not in SUPPORTED_MODEL_SIZES:
+        raise HTTPException(
+            status_code=400,
+            detail=f'不支持的 OCR 模型规格: {raw!r}，可选值: {list(SUPPORTED_MODEL_SIZES)}',
+        )
+
+    deploy_config = State.deploy_config
+    deploy_config.OcrModel = model
+    deploy_config.write()
+    logger.info(
+        f'OCR 模型规格已写入 {MODEL_SIZE_SOURCE}: {model}（重启后端后生效）'
+    )
+    return {'model': model, 'restart_required': True}
 
 
 @home_app.post('/notify_test')

@@ -38,6 +38,8 @@ class ConfigModel:
     OcrServerPort: int = 22268
     OcrClientAddress: str = "127.0.0.1:22268"
     OcrServerWorkerCount: int = 0
+    # OCR 模型规格，全机唯一（见 module/ocr/settings.py）：medium 标准 / small 精简
+    OcrModel: str = "medium"
 
     # Image
     StartImageServer: bool = True

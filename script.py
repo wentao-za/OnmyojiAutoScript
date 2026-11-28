@@ -40,6 +40,7 @@ from module.ocr.rpc import (
     set_ocr_model_size,
     get_ocr_client,
 )
+from module.ocr.settings import get_ocr_model_size
 from module.script import ScriptRuntimeController, ScriptRuntimeDecision
 from module.cooperation import Cooperation, BATTLE_TASKS, prepare_task_cooperation
 from tasks.Restart.server_update import delay_pending_tasks_for_server_update, is_server_update_window
@@ -83,7 +84,9 @@ class Script:
         # 运行loop的线程
         self.loop_thread: Thread = None
         self.anti_ban_guard: AntiBanGuard = AntiBanGuard()
-        set_ocr_model_size('medium')
+        # OCR 模型规格是全局配置（config/deploy.yaml 的 Ocr.OcrModel），
+        # 不随账号变化；这里只做跟随，避免每个实例各写死一个值。
+        set_ocr_model_size(get_ocr_model_size())
         self.resource_precache_enable = bool(
             self.config.script.device.resource_precache_enable
         )
