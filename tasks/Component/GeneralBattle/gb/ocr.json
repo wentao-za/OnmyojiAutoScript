@@ -61,5 +61,23 @@
     "method": "Default",
     "keyword": "",
     "description": "超鬼王门票"
+  },
+  {
+    "itemName": "preset_group_name",
+    "roiFront": "30,238,145,432",
+    "roiBack": "30,238,145,432",
+    "mode": "Full",
+    "method": "Default",
+    "keyword": "",
+    "description": "预设组标签列,按名称匹配并支持滑动"
+  },
+  {
+    "itemName": "preset_team_row",
+    "roiFront": "195,232,463,410",
+    "roiBack": "195,232,463,410",
+    "mode": "Full",
+    "method": "Default",
+    "keyword": "",
+    "description": "预设队伍列表,左侧徽章序号+右侧队伍名"
   }
 ]

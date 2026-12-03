@@ -20,6 +20,7 @@ from module.exception import GameStuckError
 from module.logger import logger
 from tasks.Component.GeneralBattle.assets import GeneralBattleAssets
 from tasks.Component.GeneralBattle.config_general_battle import GeneralBattleConfig, GreenMarkType, GreenMarkEnum
+from tasks.Component.GeneralBattle.preset_ocr import PresetOcrMixin
 from tasks.Component.GeneralBuff.config_buff import BuffClass
 from tasks.Component.GeneralBuff.general_buff import GeneralBuff
 from tasks.GameUi.common import RecognizerLike, invoke_task_callable
@@ -151,7 +152,7 @@ class BattleAction(str, Enum):
     QUICK_EXIT = "quick_exit"
 
 
-class GeneralBattle(GeneralBuff, GeneralBattleAssets):
+class GeneralBattle(GeneralBuff, GeneralBattleAssets, PresetOcrMixin):
     """
     使用这个通用的战斗必须要求这个任务的 config 有 general_battle_config。
     """
@@ -986,30 +987,36 @@ class GeneralBattle(GeneralBuff, GeneralBattleAssets):
                 return
         logger.warning(f'Green name failed, best text: {best["name"]}[{best["similarity"]:.2f}]')
 
-    def switch_preset_team(self, enable: bool = False, preset_group: int = 1, preset_team: int = 1):
-        """
-        切换预设的队伍，要求是在不锁定队伍时的情况下。
+    def switch_preset_team(self, enable: bool = False, preset_group='1', preset_team='1') -> bool:
+        """切换预设的队伍，要求是在不锁定队伍时的情况下。
+
+        组与队都支持两种写法：填数字表示第几组 / 第几队，填文字表示按名称 OCR
+        匹配。两者可以混用，例如组填 1、队填队伍名。
 
         Args:
             enable: 是否启用切换预设。
-            preset_group: 目标预设组编号。
-            preset_team: 目标预设队伍编号。
+            preset_group: 目标预设组，数字或组名。
+            preset_team: 目标预设队伍，数字或队伍名。
 
         Returns:
-            None: 成功时切换到目标预设，失败时保留当前阵容。
+            bool: 是否切换到目标预设；失败时保留当前阵容。
         """
         if not enable:
-            logger.info("Preset is disable")
-            return
+            logger.info('未启用预设队伍切换')
+            return True
 
-        logger.info("Preset is enable")
-        timeout_warning = "Switch preset timeout, use current team"
+        group_mode, group_value = self._preset_target_mode(preset_group)
+        team_mode, team_value = self._preset_target_mode(preset_team)
+        if group_mode == 'off' or team_mode == 'off':
+            logger.info(f'预设目标为空或非正，跳过切换：group={preset_group}, team={preset_team}')
+            return True
+        logger.info(f'预设切换目标：group={group_mode}:{group_value}, team={team_mode}:{team_value}')
 
         wait_preset_timer = Timer(4).start()
         while 1:
             if wait_preset_timer.reached():
-                logger.warning(timeout_warning)
-                return
+                logger.warning('打开预设面板超时，沿用当前阵容')
+                return False
             self.screenshot()
 
             if self.appear(self.I_PRESET_ENSURE):
@@ -1024,62 +1031,39 @@ class GeneralBattle(GeneralBuff, GeneralBattleAssets):
                 continue
             if self.appear_then_click(self.O_PRESET_FULL, interval=1):
                 continue
-        logger.info("Click preset button")
+        logger.info('点击预设按钮')
 
-        tmp = self.__getattribute__("C_PRESET_GROUP_" + str(preset_group))
-        if tmp is None:
-            tmp = self.C_PRESET_GROUP_1
-        color_size = [self.C_PRESET_GROUP_1.roi_back[2], self.C_PRESET_GROUP_1.roi_back[3]]
-        unselected_color = (224.9, 208.3, 187.4)
-        logger.info("Select preset group")
-        choose_group_timer = Timer(4).start()
-        while True:
-            if choose_group_timer.reached():
-                logger.warning(timeout_warning)
-                return
-            self.screenshot()
-            color_tmp = get_color(
-                self.device.image,
-                (tmp.roi_back[0], tmp.roi_back[1], tmp.roi_back[0] + color_size[0], tmp.roi_back[1] + color_size[1]),
-            )
-            if color_similar(color_tmp, unselected_color):
-                self.click(tmp, interval=0.2)
-                continue
-            break
+        if group_mode == 'index':
+            group_ok = self._preset_select_group_by_index(int(group_value))
+        else:
+            group_ok = self._preset_select_group_by_name(str(group_value))
+        if not group_ok:
+            logger.warning('切换预设组失败，沿用当前阵容')
+            self._preset_close_panel()
+            return False
 
-        time.sleep(0.5)
-        tmp = self.__getattribute__("C_PRESET_TEAM_" + str(preset_team))
-        if tmp is None:
-            tmp = self.C_PRESET_TEAM_1
-        color_size = [5, 5]
-        unselected_color = (216.8, 185.0, 146.8)
-        logger.info("Select preset team")
-        choose_team_timer = Timer(4).start()
-        while True:
-            if choose_team_timer.reached():
-                logger.warning(timeout_warning)
-                return
-            self.screenshot()
-            color_tmp = get_color(
-                self.device.image,
-                (tmp.roi_back[0], tmp.roi_back[1], tmp.roi_back[0] + color_size[0], tmp.roi_back[1] + color_size[1]),
-            )
-            if color_similar(color_tmp, unselected_color):
-                self.click(tmp, interval=0.2)
-                continue
-            break
-        self.click(tmp)
-        logger.info("Click preset ensure")
+        # 换组后列表会自动回到顶部，等一帧再读队伍列表
+        time.sleep(0.3)
+        if team_mode == 'index':
+            team_ok = self._preset_select_team_by_index(int(team_value))
+        else:
+            team_ok = self._preset_select_team_by_name(str(team_value))
+        if not team_ok:
+            logger.warning('切换预设队伍失败，沿用当前阵容')
+            self._preset_close_panel()
+            return False
+
+        logger.info('点击出战确认')
         wait_ensure_timer = Timer(3).start()
         preset_clicked = False
         while True:
             if wait_ensure_timer.reached():
-                logger.warning(timeout_warning)
-                return
+                logger.warning('出战确认超时，沿用当前阵容')
+                return False
             self.screenshot()
             if preset_clicked and not self.appear(self.I_PRESET_ENSURE):
-                logger.info("Click preset ensure success")
-                return
+                logger.info('出战确认完成')
+                return True
             if self.appear_then_click(self.I_PRESET_ENSURE, interval=1):
                 preset_clicked = True
                 continue

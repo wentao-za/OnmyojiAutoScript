@@ -188,8 +188,12 @@ class GeneralBattleAssets:
 	O_BATTLE_AUTO = RuleOcr(roi=(37,642,51,36), area=(0,589,133,128), mode="Single", method="Default", keyword="自动", name="battle_auto")
 	# 战斗页面手动标志 
 	O_BATTLE_HAND = RuleOcr(roi=(35,644,52,34), area=(0,589,136,129), mode="Single", method="Default", keyword="手动", name="battle_hand")
-	# 超鬼王门票
+	# 超鬼王门票 
 	O_METADEMON_PASS = RuleOcr(roi=(1126,3,95,39), area=(1126,3,95,39), mode="DigitCounter", method="Default", keyword="", name="metademon_pass")
+	# 预设组标签列,按名称匹配并支持滑动 
+	O_PRESET_GROUP_NAME = RuleOcr(roi=(30,238,145,432), area=(30,238,145,432), mode="Full", method="Default", keyword="", name="preset_group_name")
+	# 预设队伍列表,左侧徽章序号+右侧队伍名 
+	O_PRESET_TEAM_ROW = RuleOcr(roi=(195,232,463,410), area=(195,232,463,410), mode="Full", method="Default", keyword="", name="preset_team_row")
 
 
 	# Scatter Rule Assets
@@ -204,5 +208,13 @@ class GeneralBattleAssets:
 	S_BATTLE_RANDOM_LEFT = RuleSwipe(roi_front=(122,155,480,426), roi_back=(667,147,461,427), mode="default", name="battle_random_left")
 	# description 
 	S_BATTLE_RANDOM_RIGHT = RuleSwipe(roi_front=(719,138,417,392), roi_back=(237,163,387,394), mode="default", name="battle_random_right")
+	# 预设组标签列回顶 
+	S_PRESET_GROUP_UP = RuleSwipe(roi_front=(70,600,25,40), roi_back=(100,280,25,40), mode="default", name="preset_group_up")
+	# 预设组标签列下滑 
+	S_PRESET_GROUP_DOWN = RuleSwipe(roi_front=(70,280,25,40), roi_back=(100,600,25,40), mode="default", name="preset_group_down")
+	# 预设队伍列表回顶 
+	S_PRESET_TEAM_UP = RuleSwipe(roi_front=(427,480,30,40), roi_back=(493,240,30,40), mode="default", name="preset_team_up")
+	# 预设队伍列表下滑 
+	S_PRESET_TEAM_DOWN = RuleSwipe(roi_front=(420,242,30,40), roi_back=(562,478,30,40), mode="default", name="preset_team_down")
 
 

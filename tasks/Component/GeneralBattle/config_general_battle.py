@@ -3,7 +3,7 @@
 # github https://github.com/runhey
 from enum import Enum
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from tasks.Component.config_base import dynamic_hide
 
 
@@ -28,10 +28,26 @@ class GeneralBattleConfig(BaseModel):
 
     # 是否启动 预设队伍
     preset_enable: bool = Field(default=False, description='preset_enable_help')
-    # 选哪一个预设组
-    preset_group: int = Field(default=1, description='preset_group_help', ge=1, le=7)
-    # 选哪一个队伍
-    preset_team: int = Field(default=1, description='preset_team_help', ge=1, le=5)
+    # 选哪一个预设组：填数字表示第几组，填文字表示组名（按 OCR 匹配）
+    preset_group: str = Field(default='1', description='preset_group_help')
+    # 选哪一个队伍：填数字表示第几队，填文字表示队伍名（按 OCR 匹配）
+    preset_team: str = Field(default='1', description='preset_team_help')
+
+    @field_validator('preset_group', 'preset_team', mode='before')
+    @classmethod
+    def _coerce_preset_target(cls, value):
+        """兼容历史配置里的整数写法。
+
+        pydantic 2 不会把 int 隐式转成 str，旧模板与旧配置文件里写的是整数，
+        这里统一转成字符串；None 视为默认的第 1 个。
+        """
+        if value is None:
+            return '1'
+        if isinstance(value, bool):
+            return str(int(value))
+        if isinstance(value, (int, float)):
+            return str(int(value))
+        return str(value).strip()
     # 是否开启绿标
     green_enable: bool = Field(default=False, description='green_enable_help')
     # 绿标类型
