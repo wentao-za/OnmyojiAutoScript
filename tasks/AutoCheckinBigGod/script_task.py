@@ -500,6 +500,21 @@ class ScriptTask(ManualClaimMixin):
         # 回退：依赖 PATH
         return 'frida'
 
+    def _unfreeze_app(self):
+        """解冻大神APP进程。
+
+        Android 12+ 的缓存进程冻结器会冻结后台进程（dumpsys 显示 isFrozen=true），
+        冻结状态下 Frida attach 会报
+        'Failed to attach: unexpectedly timed out while waiting for stop'。
+        am unfreeze 为非粘性操作，系统稍后会重新冻结，
+        因此每次建立 Frida 连接前都需要解冻一次。
+        """
+        try:
+            output = self._adb_shell(['am', 'unfreeze', GL_PACKAGE])
+            logger.info(f'解冻大神APP进程: {str(output).strip()[:80]}')
+        except Exception as e:
+            logger.warning(f'解冻大神APP进程失败(继续尝试attach): {e}')
+
     def _ensure_frida_repl(self, pid):
         """确保有一个常驻的 frida REPL 进程 attach 到目标 PID。
         首次调用启动进程（~3-5秒），后续调用直接复用。
@@ -520,6 +535,9 @@ class ScriptTask(ManualClaimMixin):
                 logger.warning('Frida REPL 进程已退出，重新启动...')
             self._frida_session = None
             self._frida_attached_pid = None
+
+        # 冻结进程无法 attach，先解冻再启动 frida
+        self._unfreeze_app()
 
         frida_exe = self._get_frida_exe()
         if hasattr(self, '_adb_serial') and self._adb_serial:
@@ -671,6 +689,9 @@ class ScriptTask(ManualClaimMixin):
             script_path = f.name
         try:
             frida_exe = self._get_frida_exe()
+
+            # 冻结进程无法 attach，单次执行模式同样先解冻
+            self._unfreeze_app()
 
             if hasattr(self, '_adb_serial') and self._adb_serial:
                 frida_cmd = [frida_exe, '-D', self._adb_serial, '-p', str(pid), '-l', script_path, '-q']
