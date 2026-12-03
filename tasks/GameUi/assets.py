@@ -39,7 +39,7 @@ class GameUiAssets:
 
 	# Image Rule Assets
 	# 庭院进入当前活动 
-	I_MAIN_GOTO_ACTIVITY = RuleImage(roi_front=(1188,304,35,28), roi_back=(1164,134,83,393), threshold=0.7, method="Template matching", profile="High", file="./tasks/GameUi/page/page_main_goto_activity.png")
+	I_MAIN_GOTO_ACTIVITY = RuleImage(roi_front=(1193,389,35,28), roi_back=(1164,134,83,393), threshold=0.7, method="Template matching", profile="High", file="./tasks/GameUi/page/page_main_goto_activity.png")
 	# 活动剧情跳过按钮 
 	I_ACTIVITY_SKIP = RuleImage(roi_front=(1159,37,51,22), roi_back=(1141,27,86,43), threshold=0.8, method="Template matching", profile="High", file="./tasks/GameUi/page/page_activity_skip.png")
 	#  

@@ -2,8 +2,8 @@
   {
     "itemName": "to_general_1",
     "imageName": "as_to_general_1.png",
-    "roiFront": "814,460,110,34",
-    "roiBack": "776,402,207,140",
+    "roiFront": "212,403,33,129",
+    "roiBack": "199,390,80,173",
     "method": "Template matching",
     "threshold": 0.8,
     "profile": "High",
