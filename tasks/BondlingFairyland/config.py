@@ -61,18 +61,18 @@ class UserStatus(str, Enum):
 class BondlingConfig(ConfigBase):
     # 身份
     user_status: UserStatus = Field(default=UserStatus.ALONE, description='user_status_help')
-    bondling_mode: BondlingMode = Field(default=BondlingMode.MODE1,description='只刷探查:自动切换契灵对应地域\n低级式盘:自动切换非连续,非羁绊\n中级式盘:自动切换连续,羁绊\n智能选盘:每次进入结契界面时识别三档识盘(百物/千咒/万象)剩余数量,选数量最多的一档作为本轮目标')
+    bondling_mode: BondlingMode = Field(default=BondlingMode.MODE1,description='bondling_mode_help')
+    # 结契设置: 与识盘档位互不联动, 每次进入结契设置时按此项覆盖游戏内开关
+    continuous: bool = Field(default=False, description='continuous_help')
+    first_shikigami: bool = Field(default=False, description='first_shikigami_help')
     plate_tie_break: BondlingPlatePriority = Field(default=BondlingPlatePriority.LOW_FIRST, description='plate_tie_break_help')
     limit_time: Time = Field(default=Time(minute=30), description='limit_time_help')
     limit_count: int = Field(default=30, description='limit_count_help')
-    bondling_stone_class: BondlingClass = Field(default=BondlingClass.TOMB_GUARD, description='设置需要刷的契灵')
-    bondling_stone_enable: bool = Field(default=False, description='没有契灵了是否使用鸣契石购买契灵')
-    bondling_search_enable: bool = Field(default=False, description='没有契灵了是否自动探查(要求身份必须是alone,否则此项无效)\n'
-                                                                    '若启用了购买契灵则优先购买契灵,购买失败则进行探查\n'
-                                                                    '若启用了切换御魂则切换契灵御魂的同时也会切换探查御魂\n'
-                                                                    '注:探查耗费的时间与次数也计入总时间和次数中')
-    check_enable: bool = Field(default=True, description='是否检查契忆数量')
-    limit_num: int = Field(default=2000, description='契忆数量限制,到达此限制将自动结束任务(仅在任务开始时判断)')
+    bondling_stone_class: BondlingClass = Field(default=BondlingClass.TOMB_GUARD, description='bondling_stone_class_help')
+    bondling_stone_enable: bool = Field(default=False, description='bondling_stone_enable_help')
+    bondling_search_enable: bool = Field(default=False, description='bondling_search_enable_help')
+    check_enable: bool = Field(default=True, description='check_enable_help')
+    limit_num: int = Field(default=2000, description='limit_num_help')
     random_sleep: bool = Field(
         default=False,
         description='bondling_random_sleep_help',
@@ -89,17 +89,16 @@ class BondlingConfig(ConfigBase):
 
 
 class BondlingSwitchSoul(ConfigBase):
-    enable: bool = Field(default=False,
-                         description='若是数字,则以编号方式切换御魂(组号,队伍号),组号1-7,队伍号1-4\n若非数字,则自动以ocr方式切换御魂(组名,队伍名)')
-    search_switch: str = Field(default='', description='设置探查御魂装配分组')
+    enable: bool = Field(default=False, description='bondling_switch_soul_enable_help')
+    search_switch: str = Field(default='', description='search_switch_help')
     tomb_guard_switch: str = Field(default='', description='tomb_guard_switch_help')
+    azure_basan_switch: str = Field(default='', description='azure_basan_switch_help')
     snowball_switch: str = Field(default='', description='snowball_switch_help')
     little_kuro_switch: str = Field(default='', description='little_kuro_switch_help')
-    azure_basan_switch: str = Field(default='', description='azure_basan_switch_help')
-    bondling_2_1_switch: str = Field(default='', description='设置针女御魂装配分组')
-    bondling_2_2_switch: str = Field(default='', description='设置薙魂御魂装配分组')
-    bondling_2_3_switch: str = Field(default='', description='设置月魔兔御魂装配分组')
-    bondling_2_4_switch: str = Field(default='', description='设置狐火御魂装配分组')
+    bondling_2_1_switch: str = Field(default='', description='bondling_2_1_switch_help')
+    bondling_2_2_switch: str = Field(default='', description='bondling_2_2_switch_help')
+    bondling_2_3_switch: str = Field(default='', description='bondling_2_3_switch_help')
+    bondling_2_4_switch: str = Field(default='', description='bondling_2_4_switch_help')
 
     def get_switch_by_enum(self, bondling_enum: BondlingClass) -> tuple[str, tuple[str | int, str | int]]:
         """根据枚举获取对应的 切换类型, (group,team)"""

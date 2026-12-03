@@ -66,8 +66,8 @@ class ScriptTask(GameUi, GeneralInvite, GeneralRoom, GeneralBattle, SwitchSoul, 
 
     def _handle_result(self, context: BattleContext, cfg: GeneralBattleConfig) -> BattleAction:
         context.reward_no_battle_ts = None
-        # 连战判断跟随生效模式(智能选盘时为识别解析出的 MODE2/3/4, 而非配置值)
-        cap_again = self._effective_mode in [BondlingMode.MODE3, BondlingMode.MODE4]
+        # 连战判断跟随结契设置(与识盘档位无关, 智能选盘也不再联动)
+        cap_again = self.config.bondling_fairyland.bondling_config.continuous
         clicked = False
         if cap_again:
             # 开启连续结契需要重置点击记录(连点10次)
@@ -871,46 +871,42 @@ class ScriptTask(GameUi, GeneralInvite, GeneralRoom, GeneralBattle, SwitchSoul, 
     def capture_setting(self, mode: BondlingMode) -> None:
         """
         第一次进入任务的时候触发这一项方法：为了确保用户的选择默认是正确的
-        在结契的跳转页面，进入结契设置，按照模式来勾选
-        :param mode:
+        在结契的跳转页面，进入结契设置：识盘档位按 mode 勾选，
+        自动结契/极简模式固定为开/关，连续结契与羁绊式神按配置项写入
+        :param mode: 本轮生效的识盘档位
         :return:
         """
         if mode == BondlingMode.MODE1:
             return None
-        logger.info(f'Capture setting mode: {mode}')
+        cfg = self.config.bondling_fairyland.bondling_config
+        logger.info(f'Capture setting mode: {mode}, continuous: {cfg.continuous}, first: {cfg.first_shikigami}')
         self.ui_click(self.I_CLICK_CAPTION, self.I_CAPTION_ENSURE, interval=1)  # 打开结契设置
         self.ui_click_until_appear(self.I_C_AUTO_FALSE,
             page_check=self.I_CAPTION_ENSURE,
             expected_present=False,
-            interval=1)  # 自动结契
+            interval=1)  # 自动结契: 固定开启
         self.ui_click_until_appear(self.I_C_MINIMAL_MODE_DISABLE,
             page_check=self.I_CAPTION_ENSURE,
             expected_present=False,
-            interval=0.8)  # 极简模式
+            interval=0.8)  # 极简模式: 固定关闭
 
-        target_true = None
-        target_false = None
-        target_first = None
-        target_continuous = None
-        if mode == BondlingMode.MODE3:
-            target_true = self.I_C_MIDUM_TRUE
-            target_false = self.I_C_MIDUM_FALSE
-            target_first = self.I_C_FIRST_ENABLE
-            target_continuous = self.I_C_CONTINUOUS_ENABLE
-        elif mode == BondlingMode.MODE2:
-            target_true = self.I_C_LOW_TRUE
-            target_false = self.I_C_LOW_FALSE
-            target_first = self.I_C_FIRST_DISABLE
-            target_continuous = self.I_C_CONTINUOUS_DISABLE
-        elif mode == BondlingMode.MODE4:  # 高级盘子不需要设置连续结契和羁绊式神
-            target_true = self.I_C_HIGH_TRUE
-            target_false = self.I_C_HIGH_FALSE
-        if target_true is not None:  # 切换盘子
-            self.ui_click(target_false, target_true, interval=1)
-        if target_continuous is not None:  # 是否连续结契
-            self.ui_click_until_disappear(target_continuous, interval=1)
-        if target_first is not None:  # 是否使用羁绊式神
-            self.ui_click_until_disappear(target_first, interval=1)
+        # 识盘档位(= 面板上的"设置战斗策略"本身)
+        plate_false, plate_true = {
+            BondlingMode.MODE2: (self.I_C_LOW_FALSE, self.I_C_LOW_TRUE),
+            BondlingMode.MODE3: (self.I_C_MIDUM_FALSE, self.I_C_MIDUM_TRUE),
+            BondlingMode.MODE4: (self.I_C_HIGH_FALSE, self.I_C_HIGH_TRUE),
+        }[mode]
+        self.ui_click(plate_false, plate_true, interval=1)
+
+        # 连续结契/羁绊式神: 与档位互不联动, 每次进设置按配置写一遍(已达标时 0 点击)
+        # 素材语义: _ENABLE 模板出现在"当前关闭"态, 传它=点一次变为开启; 凭素材名反推会写反
+        self.ui_click_until_disappear(
+            self.I_C_CONTINUOUS_ENABLE if cfg.continuous else self.I_C_CONTINUOUS_DISABLE,
+            interval=1, timeout=10)  # 连续结契
+        self.ui_click_until_disappear(
+            self.I_C_FIRST_ENABLE if cfg.first_shikigami else self.I_C_FIRST_DISABLE,
+            interval=1, timeout=10)  # 羁绊式神
+
         # 点击确定退出
         self.ui_click_until_disappear(self.I_CAPTION_ENSURE, interval=1)
         return None
