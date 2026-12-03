@@ -2,8 +2,8 @@
 """实例截图服务：给 OASX「截图」按钮提供按实例截取原生分辨率画面的能力。
 
 能力面（前缀统一 /script，与 script_router 同前缀、不同文件）：
-- ``POST   /script/{name}/screenshot``            立即截一张，存 ``log/screenshot/<name>_<时间戳>.png``
-- ``GET    /script/{name}/screenshots``           列出该实例的截图（文件名前缀边界匹配，新→旧）
+- ``POST   /script/{name}/screenshot``            立即截一张，存 ``log/screenshot/<时间戳>_<name>.png``
+- ``GET    /script/{name}/screenshots``           列出该实例的截图（文件名实例名后缀匹配，新→旧）
 - ``GET    /script/{name}/screenshots/{file}``    读取单张截图（image/png）
 - ``DELETE /script/{name}/screenshots``           清理 N 天前的截图（按文件名日期，不按 mtime）
 - ``GET    /script/{name}/screenshot-permission`` 当前是否允许截图（ws 连接/状态变化的兜底查询）
@@ -13,9 +13,13 @@
    **不碰运行中脚本进程的 Device**：桌面客户端走 BitBlt 只读，模拟器会抢截图通道，
    因此模拟器实例运行中直接拒绝（守卫在 ``evaluate_permission``）。
 2. 每个实例保留一个热态采集会话（空闲 180s 回收）：首张 2-5s，之后 ~0.3s。
-3. 截图扁平存放、靠实例名前缀区分（用户 2026-11-28 明确要求），列表与清理都必须用
-   ``<实例名>_`` 边界匹配，否则 oas1 会吃掉 oas10。
-4. 一律保存原图、不缩放，供 annotator 调素材时按原像素取 ROI。
+3. 截图扁平存放、靠实例名区分。命名以时间戳开头（``20261202_111653_111_oas3.png``），
+   这样资源管理器按文件名排序就等于按时间排序（用户 2026-12-02 要求；2026-11-28 的原始
+   要求是实例名在前）。时间戳占了前缀，实例名只能落在后缀，故边界匹配锚定
+   ``_<实例名>.png`` 结尾——靠 ``.png`` 收尾天然不会出现 oas1 吃掉 oas10。
+4. 只认新命名（用户 2026-12-02 明确不要向后兼容）：旧的 ``<实例名>_<时间戳>.png``
+   既不列出、也不下载、也不参与清理。
+5. 一律保存原图、不缩放，供 annotator 调素材时按原像素取 ROI。
 """
 
 import multiprocessing
@@ -70,20 +74,19 @@ def _raise_screenshot_error(e: ScreenshotError) -> None:
     )
 
 
+_TS_STAMP_LEN = 8 + 1 + 6 + 1 + 3  # YYYYmmdd_HHMMSS_fff 共 19 字符
+
+
 def _name_pattern(config_name: str) -> re.Pattern[str]:
-    """实例名边界匹配：<实例名>_YYYYmmdd_HHMMSS_fff.png。"""
-    return re.compile(r"^" + re.escape(config_name) + r"_\d{8}_\d{6}_\d{3}\.png$")
+    """实例名边界匹配：YYYYmmdd_HHMMSS_fff_<实例名>.png。"""
+    return re.compile(r"^\d{8}_\d{6}_\d{3}_" + re.escape(config_name) + r"\.png$")
 
 
 def _parse_file_time(file_name: str, config_name: str) -> float | None:
-    """从文件名解析时间戳（前缀之后的 YYYYmmdd_HHMMSS_fff）。"""
-    prefix = f"{config_name}_"
-    if not file_name.startswith(prefix):
+    """从文件名解析时间戳（前缀的 YYYYmmdd_HHMMSS_fff）。"""
+    if not _name_pattern(config_name).match(file_name):
         return None
-    stem = file_name[len(prefix):]
-    if not stem.endswith(".png"):
-        return None
-    stamp = stem[: -len(".png")]
+    stamp = file_name[:_TS_STAMP_LEN]
     parts = stamp.split("_")
     if len(parts) != 3:
         return None
@@ -462,7 +465,7 @@ class ScreenshotService:
         now = time.time()
         local = time.localtime(now)
         ms = int(now * 1000) % 1000
-        return f"{config_name}_{time.strftime(_TS_FORMAT, local)}_{ms:03d}.png"
+        return f"{time.strftime(_TS_FORMAT, local)}_{ms:03d}_{config_name}.png"
 
     @staticmethod
     def _relative_path(target: Path) -> str:
@@ -524,7 +527,7 @@ async def list_screenshots(
 @screenshot_app.get("/{script_name}/screenshots/{file_name}")
 async def get_screenshot_file(
     script_name: str,
-    file_name: str = ApiPath(description="截图文件名，需匹配 <实例名>_YYYYmmdd_HHMMSS_fff.png"),
+    file_name: str = ApiPath(description="截图文件名，需匹配 YYYYmmdd_HHMMSS_fff_<实例名>.png"),
 ):
     """读取单张截图。"""
     try:
