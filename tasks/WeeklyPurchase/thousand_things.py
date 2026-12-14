@@ -190,14 +190,28 @@ class ThousandThings(GameUi, WeeklyPurchaseAssets):
         self.ui_click(self.I_TT_CONFIGURE, self.I_TT_CONFIRM)
         #替换式神
         self.ui_click(self.I_TT_SHIKIGAMI, self.I_TT_SHIKIGAMI_REPLACE)
+        # 底部槽位点完会弹「是否更换」确认框，而弹窗出现时"可替换"字样依然命中
+        # （失败帧实测 0.9851 / 0.9713 / 0.9674 三处均 ≥0.7），所以确认框必须优先处理；
+        # 旧顺序每轮先点槽位、被模态弹窗吞掉，点确定的分支永远轮不到 → 同名点击 10 次触顶崩溃
+        switch_timer = Timer(20).start()
+        confirm_clicks = 0
+        replace_clicks = 0
         while 1:
             self.screenshot()
+            if self.appear(self.I_UI_CONFIRM):
+                if confirm_clicks >= 6 or switch_timer.reached():
+                    logger.warning('替换式神：确认框点不掉，放弃本次替换')
+                    break
+                if self.appear_then_click(self.I_UI_CONFIRM, interval=1):
+                    confirm_clicks += 1
+                continue
             if not self.appear(self.I_TT_SHIKIGAMI_REPLACE):
                 break
-            if self.appear_then_click(self.I_TT_SHIKIGAMI_REPLACE):
-                continue
-            if self.appear_then_click(self.I_UI_CONFIRM):
-                continue
+            if replace_clicks >= 6 or switch_timer.reached():
+                logger.warning('替换式神：槽位无响应，放弃本次替换')
+                break
+            if self.appear_then_click(self.I_TT_SHIKIGAMI_REPLACE, interval=1):
+                replace_clicks += 1
         # ① 先关"是否更换"确认弹窗（弹窗页面 TT_TT_CONFIRM 也命中，必须先关弹窗）
         for _ in range(5):
             self.screenshot()
