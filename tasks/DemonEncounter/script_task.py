@@ -659,7 +659,7 @@ class ScriptTask(GameUi, GeneralBattle, DemonEncounterAssets, SwitchSoul):
                 logger.warning('Boss already killed')
                 self.ui_click_until_disappear(self.I_UI_BACK_RED)
                 break
-            if self.appear(self.I_BOSS_FIRE):
+            if self.appear(self.I_BOSS_FIRE) or self.appear(self.I_BEST_BOSS_FIRE):
                 self.execute_boss()
                 break
             if self.click(target_click, interval=2.3):
