@@ -15,29 +15,29 @@
   },
   {
     "itemName": "preset_group_up",
-    "roiFront": "70,600,25,40",
-    "roiBack": "100,280,25,40",
+    "roiFront": "100,280,25,40",
+    "roiBack": "70,600,25,40",
     "mode": "default",
     "description": "预设组标签列回顶"
   },
   {
     "itemName": "preset_group_down",
-    "roiFront": "70,280,25,40",
-    "roiBack": "100,600,25,40",
+    "roiFront": "100,600,25,40",
+    "roiBack": "70,280,25,40",
     "mode": "default",
     "description": "预设组标签列下滑"
   },
   {
     "itemName": "preset_team_up",
-    "roiFront": "427,480,30,40",
-    "roiBack": "493,240,30,40",
+    "roiFront": "493,240,30,40",
+    "roiBack": "427,480,30,40",
     "mode": "default",
     "description": "预设队伍列表回顶"
   },
   {
     "itemName": "preset_team_down",
-    "roiFront": "420,242,30,40",
-    "roiBack": "562,478,30,40",
+    "roiFront": "562,478,30,40",
+    "roiBack": "420,242,30,40",
     "mode": "default",
     "description": "预设队伍列表下滑"
   }

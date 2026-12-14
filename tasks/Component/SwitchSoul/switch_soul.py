@@ -1,12 +1,16 @@
 # This Python file uses the following encoding: utf-8
 # @author runhey
 # github https://github.com/runhey
+import re
 from time import sleep
 from typing import Union
+
+import numpy as np
 
 from module.atom.click import RuleClick
 from module.atom.long_click import RuleLongClick
 from module.atom.ocr import RuleOcr
+from module.base.timer import Timer
 from tasks.base_task import BaseTask
 from tasks.Component.SwitchSoul.assets import SwitchSoulAssets
 from module.logger import logger
@@ -21,26 +25,51 @@ def switch_parser(switch_str: str) -> tuple:
 
 class SwitchSoul(BaseTask, SwitchSoulAssets):
 
+    # ---- 按名称查找的边界参数（对齐 GeneralBattle 预设面板的有界实现） ----
+    # 滑动后等待列表渲染的时间；旧实现固定等 2.5/1.5/2.0 秒，实测动画 0.3 秒内完成
+    SS_SWIPE_WAIT = 0.8
+    # 单个列表的滑动次数上限，回顶与下翻各不超过该值
+    SS_MAX_SWIPES = 5
+    # 单个列表查找的总超时，兜住「滑动无效但文本恰好抖动」这类不收敛情况。
+    # 单轮 = 拖动约 1.0s + 等待 0.8s + 读屏，为 5 轮留出余量
+    SS_SEARCH_TIMEOUT = 18
+    # 拖动时序：起点轻按 + 多段减速 + 抬手前停顿，让触摸速度在抬手瞬间归零
+    SS_DRAG_HOLD = (0.08, 0.12)
+    SS_DRAG_SWIPE_DURATION = 0.55
+    SS_DRAG_RELEASE_HOLD = 0.3
+    # 切换御魂最多点击预设按钮的次数
+    SS_MAX_SWITCH_CLICKS = 4
+    # 切换御魂阶段的总超时（两个素材各带 interval 限流，需要留出等待余量）
+    SS_SWITCH_TIMEOUT = 20
+    # 确认弹窗最多点几次；压在 click_record 的「同一素材 10 次」红线以下
+    SS_MAX_CONFIRM_CLICKS = 5
+    # 等待御魂预设面板打开的超时
+    SS_PRESET_OPEN_TIMEOUT = 30
+
     def run_switch_soul(self, target: tuple | list[tuple] | str):
         """
-        保证在式神录的界面
+        保证在式神录的界面，按序号切换御魂
         :return:
         """
         if isinstance(target, str):
             try:
                 target = switch_parser(target)
             except ValueError:
-                logger.error('Switch soul config error')
+                logger.error('御魂切换配置格式错误，应为「组,队」两段数字')
                 return
-        self.click_preset()
+        if not self.click_preset():
+            logger.warning('御魂预设面板未打开，跳过本次按序号切换')
+            return
         self.switch_souls(target)
 
-    def click_preset(self) -> None:
+    def click_preset(self) -> bool:
+        """点击预设，打开御魂预设面板；超时返回 False。
+
+        旧实现是无界循环：面板打不开时每 2 秒点一次「预设」，一路点到点击上限
+        抛 GameTooManyClickError。这里加墙钟上界，超时交由调用方处理。
         """
-        点击预设
-        :return:
-        """
-        while 1:
+        deadline = Timer(self.SS_PRESET_OPEN_TIMEOUT).start()
+        while not deadline.reached():
             self.screenshot()
             if self.appear(self.I_SOU_SWITCH_1):
                 break
@@ -54,7 +83,11 @@ class SwitchSoul(BaseTask, SwitchSoulAssets):
                 break
             if self.appear_then_click(self.I_SOUL_PRESET, interval=2):
                 continue
-        logger.info('Click preset in switch soul')
+        else:
+            logger.warning(f'等待御魂预设面板超时（{self.SS_PRESET_OPEN_TIMEOUT} 秒）')
+            return False
+        logger.info('已进入御魂预设面板')
+        return True
 
     def switch_soul_one(self, group: int, team: int) -> None:
         """
@@ -86,8 +119,10 @@ class SwitchSoul(BaseTask, SwitchSoulAssets):
             return match[team]
 
         # 滑动至分组最上层(分組過多, 导致第一个分组显示不全)
+        # 原来是无界 while：滑动失效时永不退出。改为次数上界，
+        # 「连续两次读到的分组名一致」仍是到顶判据。
         cur_text = ""
-        while 1:
+        for _ in range(self.SS_MAX_SWIPES):
             self.screenshot()
             compare1 = self.O_SS_GROUP_NAME.detect_and_ocr(self.device.image)
             ocr_text = str([result.ocr_text for result in compare1])
@@ -96,7 +131,7 @@ class SwitchSoul(BaseTask, SwitchSoulAssets):
                 break
             cur_text = ocr_text
             # 向上滑动
-            self.swipe(self.S_SS_GROUP_SWIPE_UP, 1.5)
+            self._ss_drag(self.S_SS_GROUP_SWIPE_UP)
             # 等待滑动动画
             sleep(0.5)
 
@@ -162,100 +197,196 @@ class SwitchSoul(BaseTask, SwitchSoulAssets):
                 continue
         logger.info('Exit shikigami records')
 
-    def run_switch_soul_by_name(self, groupName, teamName):
+    def run_switch_soul_by_name(self, groupName, teamName) -> bool:
+        """保证在式神录的界面，按分组名与阵容名切换御魂。
+
+        :return: True 表示切换完成；False 表示未找到目标或中途放弃。
+                 查找全程有界，失败时由调用方继续后续流程（沿用当前御魂），
+                 不再以 GameTooManyClickError 崩溃收场。
         """
-        保证在式神录的界面
-        :return:
+        if not (isinstance(groupName, str) and isinstance(teamName, str)):
+            logger.warning(f'御魂切换参数不是字符串（{groupName!r}, {teamName!r}），跳过切换')
+            return False
+        if not self.click_preset():
+            return False
+        return self.switch_soul_by_name(groupName, teamName)
+
+    @staticmethod
+    def _ss_normalize(text) -> str:
+        """去掉空白与常见标点，用于比较两次 OCR 读到的同一名字。"""
+        return re.sub(r'[\s·•,，.。:：_\-—]+', '', str(text or ''))
+
+    def _ss_read(self, ocr: RuleOcr) -> list:
+        """读一屏列表，返回非空的 OCR 结果列表。"""
+        self.screenshot()
+        results = ocr.detect_and_ocr(self.device.image)
+        return [result for result in results if str(result.ocr_text or '').strip()]
+
+    @classmethod
+    def _ss_match(cls, results, target: str):
+        """精确匹配：OCR 文本与目标名逐字相等（忽略空白与标点）。命中返回结果，否则 None。
+
+        只做完全相等，不做包含或模糊：阵容名必须与配置值一致才命中，
+        读到的名字对不上时按「未找到」处理，不做猜测。
         """
-        if isinstance(groupName, str) and isinstance(teamName, str):
-            self.click_preset()
-            self.switch_soul_by_name(groupName, teamName)
+        expected = cls._ss_normalize(target)
+        if not expected:
+            return None
+        for result in results:
+            if cls._ss_normalize(result.ocr_text) == expected:
+                # 同名多行（同组内重名）任取一行即可，与旧实现的取法一致
+                return result
+        return None
 
-    def switch_soul_by_name(self, groupName, teamName):
+    def _ss_drag(self, rule) -> None:
+        """按 RuleSwipe 起终点走 press_and_drag。
+
+        不走 base_task.swipe：那条是 insert_swipe 的快节奏，抬手时速度仍在，
+        游戏会当作快速甩动继续惯性滚动，落点比拖距远得多。这里改成多段减速
+        加抬手前停顿，手指先停住再松开，拖多少就走多少。
+
+        control_check=False：查找型滑动不是点按钮，不进 click_record 参与
+        「同一素材 10 次 / 两素材各 6 次」的卡死判据（见 OAS_pitfalls 坑位
+        43、54）；次数上界由 _ss_search / switch_souls 自己保证。
         """
-        保证在式神录的界面
-        :return:
+        x1, y1, x2, y2 = rule.coord()
+        self.device.press_and_drag(
+            (x1, y1), (x2, y2),
+            hold_duration=self.SS_DRAG_HOLD,
+            swipe_duration=self.SS_DRAG_SWIPE_DURATION,
+            name=rule.name,
+            release_hold=self.SS_DRAG_RELEASE_HOLD,
+            control_check=False,
+        )
+
+    def _ss_search(self, ocr: RuleOcr, target: str, swipe_to_top, swipe_to_bottom,
+                   max_swipes: int):
+        """有界查找目标行：当前屏优先 → 回到顶部 → 逐屏下翻。
+
+        到底判据是「连续两次读到的文本完全一致」，同时受 max_swipes 与
+        SS_SEARCH_TIMEOUT 双重上界。命中返回 OCR 结果，未找到返回 None。
+
+        滑动走 _ss_drag（不再依赖 fling），control_check=False 已在其中处理。
         """
-        logger.hr('Switch soul by name')
-        # 滑动至分组最上层
-        last_group_text = ''
-        while 1:
-            self.screenshot()
-            compare1 = self.O_SS_GROUP_NAME.detect_and_ocr(self.device.image)
-            now_group_text = str([result.ocr_text for result in compare1])
-            if now_group_text == last_group_text:
-                break
-            self.swipe(self.S_SS_GROUP_SWIPE_UP, 2)
-            sleep(2.5)
-            last_group_text = now_group_text
-        logger.info('Swipe to top of group')
+        deadline = Timer(self.SS_SEARCH_TIMEOUT).start()
 
-        # 判断有无目标分组
-        while 1:
-            self.screenshot()
-            # 获取当前分组名
-            results = self.O_SS_GROUP_NAME.detect_and_ocr(self.device.image)
-            text1 = [result.ocr_text for result in results]
-            # 判断当前分组有无目标分组
-            result = set(text1).intersection({groupName})
-            # 有则跳出检测
-            if result and len(result) > 0:
-                break
-            self.swipe(self.S_SS_GROUP_SWIPE_DOWN)
-            sleep(1.5)
-        logger.info('Swipe down to find target group')
+        results = self._ss_read(ocr)
+        hit = self._ss_match(results, target)
+        if hit is not None:
+            logger.info(f'当前屏即命中「{hit.ocr_text}」')
+            return hit
 
-        # 选中分组
-        while 1:
-            self.screenshot()
-            self.O_SS_GROUP_NAME.keyword = groupName
-            if self.ocr_appear_click(self.O_SS_GROUP_NAME):
+        # 回到顶部：文本指纹连续两次不变即认为到顶
+        previous = tuple(str(result.ocr_text) for result in results)
+        for _ in range(max_swipes):
+            if deadline.reached():
                 break
-        logger.info(f'Select group {groupName}')
+            self._ss_drag(swipe_to_top)
+            sleep(self.SS_SWIPE_WAIT)
+            results = self._ss_read(ocr)
+            hit = self._ss_match(results, target)
+            if hit is not None:
+                logger.info(f'回顶途中命中「{hit.ocr_text}」')
+                return hit
+            fingerprint = tuple(str(result.ocr_text) for result in results)
+            if fingerprint == previous:
+                break
+            previous = fingerprint
 
-        # 滑动至阵容最上层
-        last_team_text = ''
-        while 1:
-            self.screenshot()
-            compare1 = self.O_SS_TEAM_NAME.detect_and_ocr(self.device.image)
-            now_team_text = str([result.ocr_text for result in compare1])
-            # 向上滑动
-            if now_team_text == last_team_text:
-                break
-            self.swipe(self.S_SS_TEAM_SWIPE_DOWN, 1.5)
-            sleep(2)
-            last_team_text = now_team_text
-        logger.info('Swipe to top of team')
+        # 逐屏往下翻，内容不再变化即判到底
+        previous = None
+        for _ in range(max_swipes):
+            if deadline.reached():
+                logger.warning(f'查找「{target}」超时（上限 {self.SS_SEARCH_TIMEOUT} 秒）')
+                return None
+            fingerprint = tuple(str(result.ocr_text) for result in results)
+            if fingerprint == previous:
+                logger.warning(f'列表已到底，未找到「{target}」，'
+                               f'当前可见 {list(fingerprint)}')
+                return None
+            previous = fingerprint
+            self._ss_drag(swipe_to_bottom)
+            sleep(self.SS_SWIPE_WAIT)
+            results = self._ss_read(ocr)
+            hit = self._ss_match(results, target)
+            if hit is not None:
+                logger.info(f'翻屏途中命中「{hit.ocr_text}」')
+                return hit
 
-        # 判断当前分组有无目标阵容
-        while 1:
-            self.screenshot()
-            # 获取当前阵容名
-            results = self.O_SS_TEAM_NAME.detect_and_ocr(self.device.image)
-            text1 = [result.ocr_text for result in results]
-            # 判断当前分组有无目标阵容
-            result = set(text1).intersection({teamName})
-            # 有则跳出检测
-            if result and len(result) > 0:
-                break
-            self.swipe(self.S_SS_TEAM_SWIPE_UP, 0.3)
-        logger.info('Swipe up to find target team')
+        logger.warning(f'已滑满 {max_swipes} 屏仍未找到「{target}」，'
+                       f'当前可见 {[str(result.ocr_text) for result in results]}')
+        return None
 
-        # 选中分组
-        logger.info(f'Select team {teamName}')
-        # 切换御魂
-        cnt_click: int = 0
-        self.O_SS_TEAM_NAME.keyword = teamName
-        while 1:
+    @staticmethod
+    def _ss_center(result) -> tuple:
+        """OCR 命中框的中心坐标，用于点击该行。"""
+        box = np.array(result.box, dtype=float)
+        return int(round(box[:, 0].mean())), int(round(box[:, 1].mean()))
+
+    def switch_soul_by_name(self, groupName, teamName) -> bool:
+        """保证在式神录的界面，按分组名与阵容名切换御魂。
+
+        :return: True 表示已点到目标阵容并完成切换；False 表示未找到或放弃。
+        """
+        logger.hr('按名称切换御魂')
+
+        # 分组：先看当前屏，再回顶、逐屏下翻。
+        # S_SS_GROUP_SWIPE_UP 是手指下滑（看上方），S_SS_GROUP_SWIPE_DOWN 是看下方
+        group = self._ss_search(
+            self.O_SS_GROUP_NAME, groupName,
+            swipe_to_top=self.S_SS_GROUP_SWIPE_UP,
+            swipe_to_bottom=self.S_SS_GROUP_SWIPE_DOWN,
+            max_swipes=self.SS_MAX_SWIPES,
+        )
+        if group is None:
+            logger.warning(f'未找到御魂分组「{groupName}」，跳过本次御魂切换，沿用当前御魂')
+            return False
+        group_x, group_y = self._ss_center(group)
+        self.device.click(x=group_x, y=group_y, control_name='SS_GROUP_NAME')
+        logger.info(f'已选中御魂分组「{group.ocr_text}」')
+        # 等分组切换后右侧阵容列表重绘
+        sleep(self.SS_SWIPE_WAIT)
+
+        # 阵容：同一套有界查找。
+        # S_SS_TEAM_SWIPE_DOWN 是手指下滑（看上方），S_SS_TEAM_SWIPE_UP 是看下方
+        team = self._ss_search(
+            self.O_SS_TEAM_NAME, teamName,
+            swipe_to_top=self.S_SS_TEAM_SWIPE_DOWN,
+            swipe_to_bottom=self.S_SS_TEAM_SWIPE_UP,
+            max_swipes=self.SS_MAX_SWIPES,
+        )
+        if team is None:
+            logger.warning(f'分组「{group.ocr_text}」下未找到阵容「{teamName}」，'
+                           f'跳过本次御魂切换，沿用当前御魂')
+            return False
+
+        # 切换御魂：keyword 用实际读到的文本，而不是配置值。
+        # 配置值与列表显示不一致时（例如改名后未同步配置），用配置值做 keyword 会永远点不中。
+        logger.info(f'开始切换到阵容「{team.ocr_text}」')
+        self.O_SS_TEAM_NAME.keyword = team.ocr_text
+        # 两个素材的调用都带 interval 限流，未到窗口时返回 False（不是「不存在」），
+        # 所以这里用墙钟上界收口，不能用「查到 False 就退出」。
+        deadline = Timer(self.SS_SWITCH_TIMEOUT).start()
+        clicked = 0
+        sure_clicks = 0
+        while clicked < self.SS_MAX_SWITCH_CLICKS \
+                and sure_clicks < self.SS_MAX_CONFIRM_CLICKS \
+                and not deadline.reached():
             self.screenshot()
-            if cnt_click >= 4:
-                break
             if self.appear_then_click(self.I_SOU_SWITCH_SURE, interval=0.8):
+                sure_clicks += 1
                 continue
             if self.ocr_appear_click_by_rule(self.O_SS_TEAM_NAME, self.I_SOU_CLICK_PRESENT, interval=1.5):
-                cnt_click += 1
+                clicked += 1
                 continue
-        logger.info(f'Switch soul_one group {groupName} team {teamName}')
+            # 两个素材都落在 interval 窗口内时空转，短等待避免忙轮询
+            sleep(0.3)
+        if clicked == 0:
+            logger.warning(f'阵容「{team.ocr_text}」已定位但未点到预设按钮，'
+                           f'跳过本次御魂切换，沿用当前御魂')
+            return False
+        logger.info(f'御魂切换完成：分组「{group.ocr_text}」阵容「{team.ocr_text}」')
+        return True
 
     def ocr_appear_click_by_rule(self,
                                  target: RuleOcr,

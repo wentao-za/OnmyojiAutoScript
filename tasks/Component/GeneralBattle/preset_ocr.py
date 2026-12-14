@@ -57,8 +57,9 @@ class PresetOcrMixin:
     PRESET_BADGE_SPLIT_X = 240
     # 行文字中心到行外框顶部的距离
     PRESET_ROW_TEXT_OFFSET = 22
-    # 丢弃距可视区上下边缘过近的半行
-    PRESET_EDGE_MARGIN = 8
+    # 文字框高度低于该值视为已被可视区裁掉（半露行），丢弃。
+    # 不用「距边界多少像素」判定：贴顶的完整行是有效目标，不能误杀。
+    PRESET_MIN_TEXT_HEIGHT = 22
     # 同一行内多个 OCR 结果的 y 聚类容差
     PRESET_ROW_BAND = 40
     # 「包含匹配」允许的长度差（逢魔1 / 逢魔2 这类靠完全相等区分）
@@ -76,9 +77,15 @@ class PresetOcrMixin:
     PRESET_SCROLLBAR_X = (660, 664, 668)
 
     PRESET_SWIPE_WAIT = 0.6
-    PRESET_MAX_TEAM_SWIPES = 6
+    # 15 队按单次约 2.7 行算，下滑 6 次 + 回顶 6 次
+    PRESET_MAX_TEAM_SWIPES = 12
     PRESET_MAX_GROUP_SWIPES = 8
-    PRESET_TOTAL_TIMEOUT = 10
+    # 读屏慢时（单轮 3s 量级）也要留够两轮预算
+    PRESET_TOTAL_TIMEOUT = 25
+    # 拖动时序：起点轻按 + 多段减速 + 抬手前停顿，让触摸速度在抬手瞬间归零
+    PRESET_DRAG_HOLD = (0.08, 0.12)
+    PRESET_DRAG_SWIPE_DURATION = 0.55
+    PRESET_DRAG_RELEASE_HOLD = 0.3
 
     # ---------------- 文本归一化与匹配 ----------------
 
@@ -158,6 +165,7 @@ class PresetOcrMixin:
 
     def _preset_read_team_rows(self) -> list:
         """读一帧队伍列表，按行聚类成 PresetRow。"""
+        start = time.perf_counter()
         self.screenshot()
         ocr = self.O_PRESET_TEAM_ROW
         results = ocr.detect_and_ocr(self.device.image, logDisplay=False)
@@ -171,10 +179,13 @@ class PresetOcrMixin:
             # 名字右侧的消耗标记（×6 / x4）不参与任何判断
             if '×' in text or text.lower().startswith('x'):
                 continue
+            # 被可视区裁掉一半的文字框高度会明显变小；完整的贴边行必须保留
+            box_height = float(result.box[:, 1].max() - result.box[:, 1].min())
+            if box_height < self.PRESET_MIN_TEXT_HEIGHT:
+                continue
             y = int(round(float(np.mean(result.box[:, 1])))) + top
             x = int(round(float(np.mean(result.box[:, 0])))) + left
-            # 上下边缘的半行（只剩头像、名字条被裁掉）一律丢弃
-            if y < top + self.PRESET_EDGE_MARGIN or y > bottom - self.PRESET_EDGE_MARGIN:
+            if y < top - self.PRESET_ROW_PITCH or y > bottom + self.PRESET_ROW_PITCH:
                 continue
             for cluster in clusters:
                 if abs(cluster['y'] - y) <= self.PRESET_ROW_BAND:
@@ -203,6 +214,8 @@ class PresetOcrMixin:
                 name = name or cluster['items'][0][1]
             rows.append(PresetRow(index=index, name=name, y=cluster['y'], x=name_x))
         self._preset_fill_indices(rows)
+        logger.info(f'队伍列表读取耗时 {time.perf_counter() - start:.2f}s，'
+                    f'本屏 {len(rows)} 行：{rows}')
         return rows
 
     def _preset_fill_indices(self, rows) -> None:
@@ -226,14 +239,33 @@ class PresetOcrMixin:
     def _preset_swipe_wait(self) -> None:
         time.sleep(self.PRESET_SWIPE_WAIT)
 
-    def _preset_rewind(self, read, swipe_up, max_swipes: int) -> bool:
+    def _preset_drag(self, rule) -> None:
+        """按 RuleSwipe 的起终点走 press_and_drag。
+
+        不走 base_task.swipe：那条是 insert_swipe 的快节奏，抬手时速度仍在，
+        游戏会当作快速甩动继续惯性滚动，落点比拖距远得多。这里改成多段减速
+        加抬手前停顿，手指先停住再松开，拖多少就走多少。
+        """
+        x1, y1, x2, y2 = rule.coord()
+        self.device.press_and_drag(
+            (x1, y1), (x2, y2),
+            hold_duration=self.PRESET_DRAG_HOLD,
+            swipe_duration=self.PRESET_DRAG_SWIPE_DURATION,
+            name=rule.name,
+            release_hold=self.PRESET_DRAG_RELEASE_HOLD,
+        )
+
+    def _preset_rewind(self, read, swipe_up, max_swipes: int, deadline=None) -> bool:
         """向上拖到顶：内容指纹连续两次不变即认为到顶。"""
         if self._preset_at_top():
             logger.info('预设列表已在顶部')
             return True
         previous = None
         for _ in range(max_swipes):
-            self.swipe(swipe_up)
+            if deadline is not None and deadline.reached():
+                logger.warning('预设列表回顶超时，按已到顶处理')
+                return True
+            self._preset_drag(swipe_up)
             self._preset_swipe_wait()
             if self._preset_at_top():
                 return True
@@ -250,7 +282,7 @@ class PresetOcrMixin:
         hit = matcher(read())
         if hit is not None:
             return hit
-        self._preset_rewind(read, swipe_up, max_swipes)
+        self._preset_rewind(read, swipe_up, max_swipes, deadline)
         hit = matcher(read())
         if hit is not None:
             return hit
@@ -264,7 +296,7 @@ class PresetOcrMixin:
                 logger.info('预设列表已到底')
                 return None
             previous = fingerprint
-            self.swipe(swipe_down)
+            self._preset_drag(swipe_down)
             self._preset_swipe_wait()
             hit = matcher(read())
             if hit is not None:
@@ -347,7 +379,9 @@ class PresetOcrMixin:
                 continue
             y = int(round(float(np.mean(result.box[:, 1])))) + top
             x = int(round(float(np.mean(result.box[:, 0])))) + left
-            if y < top + self.PRESET_EDGE_MARGIN or y > bottom - self.PRESET_EDGE_MARGIN:
+            # 组名可能已被 ROI 裁矮，这里只排除明显落在窗口外的结果，
+            # 不用文字框高度判定——组标签字号比队伍名小，误杀风险更高。
+            if y < top - self.PRESET_ROW_PITCH or y > bottom + self.PRESET_ROW_PITCH:
                 continue
             groups.append((text, x, y))
         return sorted(groups, key=lambda item: item[2])
