@@ -72,22 +72,9 @@ class Device(BaseModel):
     emulatorinfo_path: str = Field(default='', description='emulatorinfo_path_help')
     # 举例, E:\ProgramFiles\MuMuPlayer-12.0\shell\MuMuPlayer.exe
     # 模拟器启动时最小化
-    emulator_window_minimize: bool = Field(default=False, description='模拟器静默启动并最小化')
+    emulator_window_minimize: bool = Field(default=False, description='emulator_window_minimize_help')
     # 启动时纯后台运行模拟器，不显示窗口和任务栏
-    run_background_only: bool = Field(default=False, description='模拟器无UI后台运行，关掉后重启脚本会重新显示（无需重启OAS）')
-    continuous_task_rest_enable: bool = Field(
-        default=False,
-        description='continuous_task_rest_enable_help',
-    )
-    continuous_task_rest_interval: str = Field(
-        default='60,120',
-        description='continuous_task_rest_interval_help',
-    )
-    # 启动时先将当前使用的OCR模型加载到服务内存
-    resource_precache_enable: bool = Field(
-        default=False,
-        description='resource_precache_enable_help',
-    )
+    run_background_only: bool = Field(default=False, description='run_background_only_help')
 
 
 if __name__ == '__main__':

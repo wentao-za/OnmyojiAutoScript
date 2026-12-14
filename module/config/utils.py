@@ -274,8 +274,8 @@ def parse_tomorrow_server(server_update: time, delay_date: int = 1, float_second
     return next_run
 
 def desktop_mode_enabled(config) -> bool:
-    """是否启用桌面客户端模式（script.desktop.enable）。"""
-    return bool(config.script.desktop.enable)
+    """是否选择桌面客户端平台（script.platform.platform_mode）。"""
+    return config.script.platform.platform_mode == 'desktop_client'
 
 
 def deep_get(d, keys, default=None):

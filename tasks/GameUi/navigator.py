@@ -819,7 +819,7 @@ class GameUi(ChessBattleNavigationMixin, BaseTask, GameUiAssets):
 
         @run_once
         def minicap_check():
-            if self.config.script.device.control_method == "uiautomator2":
+            if self.device.control_method == "uiautomator2":
                 self.device.uninstall_minicap()
 
         @run_once

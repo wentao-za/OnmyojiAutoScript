@@ -70,7 +70,7 @@ class Control(Minitouch, Adb, Scrcpy, Window):
         x, y = ensure_int(x, y)
         self._invalidate_image_batch_cache()
         method = self.click_methods.get(
-            self.config.script.device.control_method,
+            self.control_method,
             self.click_adb
         )
         start = time.perf_counter()
@@ -118,7 +118,7 @@ class Control(Minitouch, Adb, Scrcpy, Window):
         duration = ensure_time(duration)
         self._invalidate_image_batch_cache()
         method = self.long_click_methods.get(
-            self.config.script.device.control_method,
+            self.control_method,
             self.long_click_adb)
         start = time.perf_counter()
         method(x, y, duration)
@@ -134,7 +134,7 @@ class Control(Minitouch, Adb, Scrcpy, Window):
             self.handle_control_check(control_name)
         p1, p2 = ensure_int(p1, p2)
         duration = ensure_time(duration)
-        method = self.config.script.device.control_method
+        method = self.control_method
         swipe_log = None
         if method == 'minitouch':
             swipe_log = 'Swipe %s -> %s' % (point2str(*p1), point2str(*p2))
@@ -211,17 +211,22 @@ class Control(Minitouch, Adb, Scrcpy, Window):
         self.swipe(p1, p2, duration=duration, control_name=name, distance_check=distance_check)
 
     def press_and_drag(self, p1, p2, hold_duration=None, point_random=(-2, -2, 2, 2),
-                       swipe_duration=None, name='Press_and_Drag', retry=False, *, curve=False) -> None:
+                       swipe_duration=None, name='Press_and_Drag', retry=False, *,
+                       curve=False, release_hold=None, control_check=True) -> None:
         """先按住再连续拖动；保留快速/重试时序，业务结果由任务确认。
 
         hold_duration 和 swipe_duration 的单位为秒；retry 使用较慢的默认时序，
         不会自动重放手势。minitouch、uiautomator2、scrcpy、window_message（含
         桌面客户端）支持完整触摸/鼠标事件与起点停顿，其余通道沿用 ADB swipe 兜底。
         curve='hook' 使用越过目标上方再圆弧回钩的轻微随机路径。
+        release_hold 是抬手前的停顿时长（秒）；None 沿用 0.04–0.06s 的快甩时序，
+        给定时四条触摸通道都会在抬手前等满该时长，用于压掉滑动惯性。
+        control_check=False 不登记 click_record、不清 stuck 记录，供查找型滑动使用。
         """
         return _press_and_drag(
             self, p1, p2, hold_duration=hold_duration, point_random=point_random,
             swipe_duration=swipe_duration, name=name, retry=retry, curve=curve,
+            release_hold=release_hold, control_check=control_check,
         )
 
     def drag(self, p1, p2, segments=1, shake=(0, 15), point_random=(-10, -10, 10, 10), shake_random=(-5, -5, 5, 5),

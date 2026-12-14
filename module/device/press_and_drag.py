@@ -24,9 +24,21 @@ def press_and_drag(
     name='Press_and_Drag',
     retry=False,
     curve=False,
+    release_hold=None,
+    control_check=True,
 ):
-    """在起点按住后连续拖至终点，支持不同触摸通道；结果由调用任务确认。"""
-    device.handle_control_check(name)
+    """在起点按住后连续拖至终点，支持不同触摸通道；结果由调用任务确认。
+
+    release_hold 是抬手前的停顿时长（秒）。None 表示沿用 0.04–0.06s，
+    给定时按定值执行——多段减速轨迹叠加足够长的停顿，可让触摸速度在
+    抬手瞬间归零，避免游戏把这段拖动判成快速甩动而产生惯性。
+
+    control_check=False 跳过 handle_control_check：不登记 click_record、
+    不清 stuck 记录。查找型滑动不是「点按钮」，不该挤占点击预算
+    （见 OAS_pitfalls 坑位 43、54），次数上界由调用方自己保证。
+    """
+    if control_check:
+        device.handle_control_check(name)
     p1, p2 = ensure_int(p1, p2)
     hold_duration = ensure_time(hold_duration if hold_duration is not None
                                 else ((0.12, 0.18) if retry else (0.03, 0.05)))
@@ -35,12 +47,16 @@ def press_and_drag(
     swipe_duration = ensure_time(
         (swipe_duration * 0.92, swipe_duration * 1.08)
     )
-    release_duration = ensure_time((0.04, 0.06))
+    if release_hold is None:
+        release_duration = ensure_time((0.04, 0.06))
+    else:
+        # 停顿需要确定性，不叠加随机浮动
+        release_duration = max(0.0, float(release_hold))
     action_log = 'Press_and_Drag %s -> %s' % (
         point2str(*p1),
         point2str(*p2),
     )
-    method = device.config.script.device.control_method
+    method = device.control_method
     start = time.perf_counter()
     device._invalidate_image_batch_cache()
 
@@ -93,8 +109,7 @@ def press_and_drag(
                             swipe_duration, release_duration, curve=curve)
     else:
         logger.warning(
-            f'Control method {method} cannot hold before moving; '
-            'falling back to ADB swipe'
+            f'控制方式 {method} 不支持先按住再移动，退回 ADB 滑动'
         )
         device.swipe_adb(
             p1,
@@ -104,7 +119,8 @@ def press_and_drag(
 
     elapsed = time.perf_counter() - start
     logger.info(f'{device._format_action_duration(elapsed)}{action_log} '
-                f'profile={"retry" if retry else "fast"}, hold={hold_duration:.3f}s')
+                f'模式={"重试" if retry else "快速"}, 按住={hold_duration:.3f}s, '
+                f'抬手前停顿={release_duration:.3f}s')
 
 
 def _randomized_points(p1, p2, point_random):
@@ -220,7 +236,7 @@ def _best_effort_release(release):
     try:
         release()
     except Exception as exc:
-        logger.warning(f'Press-and-drag emergency release failed: {exc}')
+        logger.warning(f'Press-and-drag 异常后的兜底抬起失败：{exc}')
 
 
 def _press_and_drag_minitouch(device, p1, p2, hold_duration, point_random,

@@ -68,7 +68,7 @@ class Screenshot(Adb, DroidCast, Scrcpy, Window, NemuIpc):
 
         for _ in range(2):
             method = self.screenshot_methods.get(
-                self.config.script.device.screenshot_method,
+                self.screenshot_method,
                 self.screenshot_adb  # 第二个参数默认的是screenshot_adb
             )
             self.image = method()
@@ -199,8 +199,8 @@ class Screenshot(Adb, DroidCast, Scrcpy, Window, NemuIpc):
             raise ScriptError(f'Unknown screenshot interval: {interval}')
         # Screenshot interval in scrcpy is meaningless,
         # video stream is received continuously no matter you use it or not.
-        # if self.config.script.device.screenshot_method == 'scrcpy':
-        if self.config.script.device.screenshot_method == 'scrcpy':
+        # if self.config.script.device.screenshot_method == 'scrcpy'
+        if self.screenshot_method == 'scrcpy':
             interval = 0.1
 
         if interval != self._screenshot_interval.limit:
@@ -269,7 +269,7 @@ class Screenshot(Adb, DroidCast, Scrcpy, Window, NemuIpc):
             #     logger.warning('Game not running on display 0, will be restarted')
             #     self.app_stop_uiautomator2()
             #     return False
-            if self.config.script.device.screenshot_method == 'uiautomator2':
+            if self.screenshot_method == 'uiautomator2':
                 logger.warning(f'Received pure black screenshots from emulator, color: {color}')
                 logger.warning('Uninstall minicap and retry')
                 self.uninstall_minicap()
@@ -277,10 +277,10 @@ class Screenshot(Adb, DroidCast, Scrcpy, Window, NemuIpc):
                 return False
             else:
                 logger.warning(f'Received pure black screenshots from emulator, color: {color}')
-                logger.warning(f'Screenshot method {self.config.script.device.screenshot_method}'
+                logger.warning(f'Screenshot method {self.screenshot_method}'
                                f'may not work on emulator `{self.serial}`, or the emulator is not fully started')
                 if self.is_mumu_family:
-                    if self.config.script.device.screenshot_method == 'DroidCast':
+                    if self.screenshot_method == 'DroidCast':
                         self.droidcast_stop()
                     else:
                         logger.warning('If you are using MuMu X, please upgrade to version >= 12.1.5.0')

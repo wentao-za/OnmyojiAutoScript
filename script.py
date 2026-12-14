@@ -22,7 +22,7 @@ from cached_property import cached_property
 from pydantic import BaseModel, ValidationError
 from threading import Thread
 from multiprocessing.queues import Queue
-from module.config.utils import convert_to_underscore
+from module.config.utils import convert_to_underscore, desktop_mode_enabled
 from module.config.config import Config
 from module.config.anti_ban import AntiBanGuard
 from module.device.device import Device
@@ -88,7 +88,7 @@ class Script:
         # 不随账号变化；这里只做跟随，避免每个实例各写死一个值。
         set_ocr_model_size(get_ocr_model_size())
         self.resource_precache_enable = bool(
-            self.config.script.device.resource_precache_enable
+            self.config.script.platform.resource_precache_enable
         )
 
     @cached_property
@@ -418,14 +418,14 @@ class Script:
 
     def _handle_continuous_task_rest(self) -> bool:
         """在新任务开始前处理连续运行休息，已休息时返回 True 要求重新调度。"""
-        device_config = self.config.script.device
-        if not device_config.continuous_task_rest_enable:
+        platform_config = self.config.script.platform
+        if not platform_config.continuous_task_rest_enable:
             self._reset_continuous_task_rest()
             return False
 
         try:
             interval_range = self._parse_continuous_task_interval(
-                device_config.continuous_task_rest_interval
+                platform_config.continuous_task_rest_interval
             )
         except ValueError as exc:
             logger.warning(f'{exc}; fallback to 60,120 minutes')
@@ -637,8 +637,12 @@ class Script:
         # 睡眠窗 / 每日活跃上限的计时与状态全部收敛到 AntiBanGuard，避免双套计数器。
         self.anti_ban_guard.reset()
 
-        # Update GUI 防呆, 读取设置并立刻显示后台模拟器到前台
-        if not self.config.script.device.run_background_only and IS_WINDOWS:
+        # Update GUI 防呆：仅模拟器模式按 device.handle 把模拟器窗口拉到前台或最小化。
+        # 桌面模式的窗口由 Device 的桌面分支负责绑定与校准，这里若照旧按 handle
+        # 抢焦点，抢到的是同名的模拟器窗口（两条通路互相影响）。
+        if (not self.config.script.device.run_background_only
+                and not desktop_mode_enabled(self.config)
+                and IS_WINDOWS):
             from module.device.platform2.platform_windows import minimize_by_name, show_window_by_name
             target_window_name = self.config.script.device.handle  # 在这里输入你的具体窗口名称
             if self.config.script.device.emulator_window_minimize:

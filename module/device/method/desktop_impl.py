@@ -46,6 +46,7 @@ from win32con import (WM_KEYDOWN, WM_KEYUP, VK_RETURN, GWL_STYLE, GWL_EXSTYLE,
                       SWP_SHOWWINDOW, SW_RESTORE)
 
 from module.base.decorator import del_cached_property
+from module.config.utils import desktop_mode_enabled
 from module.exception import EmulatorNotRunningError, RequestHumanTakeover
 from module.logger import logger
 
@@ -271,8 +272,8 @@ def list_desktop_windows(titles=None) -> list:
     按"窗口摆在哪"对号入座。按坐标排序保证同一组窗口每次枚举顺序稳定
     （EnumWindows 的返回顺序随 Z 序变化）。
 
-    titles 为 None 时用 DESKTOP_WINDOW_TITLES；调用方按配置里的窗口标题
-    （device.handle）过滤候选时传入自定义标题组。坐标在 DPI 感知上下文内读取，
+    titles 为 None 时用 DESKTOP_WINDOW_TITLES；调用方按 desktop.window_title
+    过滤候选时传入自定义标题组。坐标在 DPI 感知上下文内读取，
     是物理像素，与 desktop_window_pos 配置同一空间（OAS 进程自身未声明 DPI 感知，
     上下文外读到的是虚拟化坐标）。
     """
@@ -854,8 +855,8 @@ def desktop_launch_instance(config) -> bool:
     认领。已在运行（状态文件里的 PID 还活着）则跳过，避免多开出一个。
     """
     desktop = getattr(config.script, 'desktop', None)
-    if desktop is None or not desktop.enable:
-        logger.error('未启用桌面客户端模式（script.desktop.enable），已忽略启动请求')
+    if desktop is None or not desktop_mode_enabled(config):
+        logger.error('未选择桌面客户端平台（script.platform.platform_mode），已忽略启动请求')
         return False
     root = desktop_install_root(desktop.game_path)
     if not root:
@@ -1397,7 +1398,8 @@ class DesktopWindow:
         归属优先级：
         1. 档案内的运行时状态文件（oas_instance.json）——OAS 自己拉起的实例都记了
            PID，多开重开后凭它精确认领，绝不会绑到别的账号实例上；
-        2. 窗口枚举——仅未配档案的单实例场景用：按 device.handle（窗口标题）过滤，
+        2. 窗口枚举——仅未配档案的单实例场景用：按 desktop.window_title 过滤，
+           且要求进程 exe 位于安装目录之下（排除同标题的模拟器窗口），
            只剩一个候选时才认领。多开时各实例标题相同，枚举无法区分归属，
            宁可重拉一个自己的，也不能控制别人的客户端。
         """
@@ -1417,16 +1419,20 @@ class DesktopWindow:
         if profile is not None:
             # 档案模式只认状态文件：枚举分不清多个同标题实例属于哪个账号
             return None, 0
-        # 候选标题 = device.handle（原标题过滤）+ 自定义窗口标题（改名后的标题），
-        # 两个都可能命中正在跑的实例
-        title = str(getattr(self.config.script.device, 'handle', '') or '').strip()
+        # 候选标题只取桌面侧自定义标题：device.handle 属模拟器组，
+        # 桌面模式若拿它当窗口标题，会把同名的模拟器窗口认成游戏客户端
         custom = str(getattr(self.config.script.desktop, 'window_title', '') or '').strip()
-        wanted = tuple(t for t in (title, custom) if t)
-        candidates = list_desktop_windows(wanted or None)
+        candidates = list_desktop_windows((custom,) if custom else None)
+        # 归属校验：exe 必须位于客户端安装目录之下，同标题的模拟器窗口不算候选
+        root = self.desktop_resolve_install_root()
+        if root:
+            candidates = [w for w in candidates if _desktop_pid_under_root(w['pid'], root)]
         if not candidates:
             # 按标题没命中：窗口可能被自定义标题改过名，或客户端换了新标题，
             # 退回内置官方标题再找一次，只剩一个候选时才认领（单实例场景）
             fallback = list_desktop_windows()
+            if root:
+                fallback = [w for w in fallback if _desktop_pid_under_root(w['pid'], root)]
             if len(fallback) == 1:
                 candidates = fallback
             elif len(fallback) > 1:

@@ -160,7 +160,7 @@ class Handle(DesktopWindow):
     }
     config: Config = None
     is_desktop_window: bool = False
-    """是否为桌面客户端模式（script.desktop.enable），桌面分支统一用此标志隔离"""
+    """是否为桌面客户端模式（script.platform.platform_mode），桌面分支统一用此标志隔离"""
 
     def __init__(self, config) -> None:
         """

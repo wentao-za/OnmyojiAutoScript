@@ -20,7 +20,7 @@ from module.image.runtime import ImageRuntime
 
 class DesktopChecks(unittest.TestCase):
     def test_desktop_is_off_for_existing_default_configuration(self):
-        self.assertFalse(ConfigModel().script.desktop.enable)
+        self.assertEqual(ConfigModel().script.platform.platform_mode, 'emulator')
 
     def test_reused_pid_is_rejected_before_window_lookup(self):
         owner = SimpleNamespace(desktop_profile_dir=lambda: Path('offline-profile'),

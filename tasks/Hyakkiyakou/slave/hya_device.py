@@ -53,7 +53,7 @@ class HyaDevice(BaseTask):
         """
         if hasattr(self.device, 'root_node'):
             return
-        # 桌面客户端模式（script.desktop.enable=True）由 Handle 绑定 PID/hwnd，
+        # 桌面客户端模式（platform_mode=desktop_client）由 Handle 绑定 PID/hwnd，
         # 全程不构建 root_node，这是设计如此、不是 handle 配置缺失，
         # 不应每帧打告警把真正的 ERROR 淹没
         if desktop_mode_enabled(self.device.config):

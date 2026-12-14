@@ -1,8 +1,9 @@
 # -*- coding: utf-8 -*-
 """桌面客户端模式配置工具
 ============================
-把指定 OAS 配置切到桌面客户端模式（script.desktop.enable=True、
-screenshot_method='window_background'、control_method='window_message'），
+把指定 OAS 配置切到桌面客户端模式（platform_mode='desktop_client'），
+截图与控制通道由该模式派生（window_background + window_message），
+不再改写 device 组的 screenshot_method / control_method。
 并可顺带启动一个实例验证安装目录与档案配置是否可用。
 
 PID 不再写进配置：客户端进程 PID 每次重启都会变，OAS 启动/认领时自动绑定，
@@ -22,14 +23,13 @@ from module.logger import logger
 def bind_desktop_mode(config_name: str, game_path: str = '', profile_dir: str = '') -> None:
     """把配置切到桌面客户端模式（幂等，可重复执行）。"""
     config = Config(config_name)
-    config.script.desktop.enable = True
+    config.script.platform.platform_mode = 'desktop_client'
     if game_path:
         config.script.desktop.game_path = game_path
     if profile_dir:
         config.script.desktop.profile_dir = profile_dir
-    # PrintWindow 对客户端的 DirectX 渲染窗口返回纯黑，桌面模式统一用 BitBlt
-    config.script.device.screenshot_method = 'window_background'
-    config.script.device.control_method = 'window_message'
+    # 桌面模式的截图/控制通道由 platform_mode 派生（window_background + window_message），
+    # 不再改写 device 组：那会把模拟器模式的通道设置一并覆盖掉
     config.save()
     logger.info(f'Config [{config_name}] switched to desktop client mode '
                 f'(game_path={config.script.desktop.game_path or "auto"}, '

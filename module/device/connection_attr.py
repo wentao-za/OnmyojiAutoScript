@@ -98,20 +98,21 @@ class ConnectionAttr:
             logger.warning('Serial 127.0.0.1:58526 seems to be WSA, '
                            'please use "wsa-0" or others instead')
             raise RequestHumanTakeover
-        if self.is_wsa:
+        if self.is_wsa and not self.is_desktop:
             self.serial = '127.0.0.1:58526'
             if self.config.script.device.screenshot_method != 'uiautomator2' \
                     or self.config.script.device.control_method != 'uiautomator2':
                 with self.config.multi_set():
                     self.config.script.device.screenshot_method = 'uiautomator2'
                     self.config.script.device.control_method = 'uiautomator2'
-        if self.is_over_http:
+        # 桌面模式不走 adb serial：serial 里残留的模拟器地址不应触发 http 通道约束
+        if self.is_over_http and not self.is_desktop:
             if self.config.script.device.screenshot_method not in ["ADB", "uiautomator2", "aScreenCap"] \
                     or self.config.script.device.control_method not in ["ADB", "uiautomator2", "minitouch"]:
                 logger.warning(
-                    f'When connecting to a device over http: {self.serial} '
-                    f'ScreenshotMethod can only use ["ADB", "uiautomator2", "aScreenCap"], '
-                    f'ControlMethod can only use ["ADB", "uiautomator2", "minitouch"]'
+                    f'通过 http 连接设备时：{self.serial} 的截图方案只能用 '
+                    f'["ADB", "uiautomator2", "aScreenCap"]，'
+                    f'控制方案只能用 ["ADB", "uiautomator2", "minitouch"]'
                 )
                 raise RequestHumanTakeover
 
@@ -141,12 +142,34 @@ class ConnectionAttr:
 
     @cached_property
     def is_desktop(self):
-        """桌面客户端模式：script.desktop.enable 显式开关。
+        """桌面客户端模式：script.platform.platform_mode 显式选择。
 
-        刻意不兜底：读不到配置时抛 AttributeError 比静默 False 好——后者会把
+        读不到配置时抛 AttributeError 比静默 False 好——后者会把
         桌面模式当成模拟器模式继续跑，报错指向完全无关的地方。
         """
         return desktop_mode_enabled(self.config)
+
+    @property
+    def screenshot_method(self):
+        """当前平台实际使用的截图通道。
+
+        桌面模式固定 window_background（BitBlt 客户区位图）；模拟器模式读
+        device 组配置。桌面取值不写回配置，切回模拟器时原设置不受影响。
+        """
+        if self.is_desktop:
+            return 'window_background'
+        return self.config.script.device.screenshot_method
+
+    @property
+    def control_method(self):
+        """当前平台实际使用的控制通道。
+
+        桌面模式固定 window_message（窗口消息）；模拟器模式读 device 组配置。
+        桌面取值不写回配置，切回模拟器时原设置不受影响。
+        """
+        if self.is_desktop:
+            return 'window_message'
+        return self.config.script.device.control_method
 
     @cached_property
     def is_network_device(self):

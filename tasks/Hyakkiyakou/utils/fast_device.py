@@ -10,7 +10,7 @@ from module.logger import logger
 class FastDevice(BaseTask):
 
     def fast_screenshot(self):
-        if self.config.model.script.device.screenshot_method != ScreenshotMethod.WINDOW_BACKGROUND:
+        if self.device.screenshot_method != ScreenshotMethod.WINDOW_BACKGROUND:
             raise
         if not hasattr(self.device, 'root_node'):
             logger.warning('root_node unavailable, falling back to standard screenshot')

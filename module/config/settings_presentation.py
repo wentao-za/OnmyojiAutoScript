@@ -3,7 +3,29 @@ from copy import deepcopy
 from module.server.i18n import Addition
 
 
+def _trim_platform_groups(task, payload) -> None:
+    """按运行平台裁剪分组：只下发所选平台的那一组，另一组整组不下发。
+
+    OASX 不读取 ui_hidden / ui_exclusive_groups 等元数据，所以必须在这里真正移除；
+    若只做「灰掉」，用户仍会看到另一条通路的字段并误改，达不到互不影响。
+    """
+    platform = getattr(task, 'platform', None)
+    if platform is None:
+        return
+    if platform.platform_mode == 'desktop_client':
+        # 桌面模式：模拟器组整组不下发
+        payload.pop('device', None)
+        desktop_rows = payload.get('desktop')
+        if desktop_rows:
+            # enable 由 platform_mode 取代，不再下发，避免出现两个真相
+            payload['desktop'] = [row for row in desktop_rows if row['name'] != 'enable']
+    else:
+        # 模拟器模式：桌面组整组不下发
+        payload.pop('desktop', None)
+
+
 def present_settings(task, payload):
+    _trim_platform_groups(task, payload)
     translations = Addition.load_additions()
 
     def text(value, fallback=None):

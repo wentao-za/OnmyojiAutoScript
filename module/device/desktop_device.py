@@ -1,5 +1,5 @@
 # This Python file uses the following encoding: utf-8
-"""桌面客户端（script.desktop.enable）在 Device 层的生命周期策略。
+"""桌面客户端（script.platform.platform_mode=desktop_client）在 Device 层的生命周期策略。
 
 窗口/进程的实现细节在 module/device/method/desktop_impl.py 的 DesktopWindow，
 这里只管「什么时候把客户端拉起来、什么时候算它在运行」。
@@ -192,22 +192,8 @@ class DesktopDevice:
     def _init_desktop(self) -> None:
         """桌面客户端模式初始化：跳过模拟器健康检查/full_recovery。"""
         logger.info('桌面客户端模式：跳过模拟器健康检查与完全恢复')
-        if self.config.script.device.screenshot_method == 'auto':
-            # auto 是「自动选择」的语义，桌面模式自动落到后台截图，无需告警
-            self.config.script.device.screenshot_method = 'window_background'
-        elif self.config.script.device.screenshot_method != 'window_background':
-            logger.warning(
-                f'桌面模式要求 screenshot_method=window_background，'
-                f'当前={self.config.script.device.screenshot_method}，已自动改写'
-            )
-            self.config.script.device.screenshot_method = 'window_background'
-        if self.config.script.device.control_method != 'window_message':
-            logger.warning(
-                f'桌面模式要求 control_method=window_message，'
-                f'当前={self.config.script.device.control_method}，已自动改写'
-            )
-            self.config.script.device.control_method = 'window_message'
-        self.config.save()
+        # 截图/控制通道由 platform_mode 派生成常量（connection_attr 的只读属性），
+        # 这里不再改写 device 组、也不再写盘：否则切回模拟器时原设置已被覆盖
         self.screenshot_interval_set()
         # 桌面客户端的渲染经过 DPI 缩放重采样，相对模板截图环境（模拟器原生
         # 1280x720）存在约 1px 的相位差；仓库里约 1/3 的模板 roi 与模板等宽，

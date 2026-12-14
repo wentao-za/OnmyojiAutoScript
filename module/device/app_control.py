@@ -39,7 +39,7 @@ class AppControl(Adb, Uiautomator2):
         # 桌面模式：窗口存在 且 已完成登录（自动启动的客户端停在登录页，需先走登录流程）
         if self.is_desktop:
             return self.desktop_window_exists() and getattr(self, '_desktop_login_done', True)
-        method = self.config.script.device.control_method
+        method = self.control_method
         # if self.is_wsa:
         #     package = self.app_current_wsa()
         if method in AppControl._app_u2_family:
@@ -52,7 +52,7 @@ class AppControl(Adb, Uiautomator2):
         return package == self.package
 
     def app_start(self):
-        method = self.config.script.device.screenshot_method
+        method = self.screenshot_method
         logger.info(f'App start: {self.package}')
         # if self.config.Emulator_Serial == 'wsa-0':
         #     self.app_start_wsa(display=0)
@@ -62,7 +62,7 @@ class AppControl(Adb, Uiautomator2):
             self.app_start_adb()
 
     def app_stop(self):
-        method = self.config.script.device.screenshot_method
+        method = self.screenshot_method
         logger.info(f'App stop: {self.package}')
         if method in AppControl._app_u2_family:
             self.app_stop_uiautomator2()
@@ -74,7 +74,7 @@ class AppControl(Adb, Uiautomator2):
         Returns:
             etree._Element: Select elements with `self.hierarchy.xpath('//*[@text="Hermit"]')` for example.
         """
-        method = self.config.script.device.screenshot_method
+        method = self.screenshot_method
         if method in AppControl._app_u2_family:
             self.hierarchy = self.dump_hierarchy_uiautomator2()
         else:

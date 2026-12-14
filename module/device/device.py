@@ -169,9 +169,9 @@ class Device(DesktopDevice, Platform, Screenshot, Control, AppControl):
         # Scrcpy server is still sending video stream,
         # stop it during wait
         # self.config.script.device.screenshot_method = 'scrcpy'
-        if self.config.script.device.screenshot_method == 'scrcpy':
+        if self.screenshot_method == 'scrcpy':
             self._scrcpy_server_stop()
-        if self.config.Emulator_ScreenshotMethod == 'nemu_ipc':
+        if self.screenshot_method == 'nemu_ipc' and not self.is_desktop:
             self.nemu_ipc_release()
 
     def stuck_record_add(self, button):
@@ -324,7 +324,7 @@ class Device(DesktopDevice, Platform, Screenshot, Control, AppControl):
         """
         deadline = time.time() + timeout
         screenshot_method = self.screenshot_methods.get(
-            self.config.script.device.screenshot_method,
+            self.screenshot_method,
             self.screenshot_adb
         )
 

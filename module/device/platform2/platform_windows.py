@@ -29,6 +29,10 @@ def minimize_by_name(window_name, convert_hidden=True):
         window_name (str): 窗口名称（支持部分匹配）
         convert_hidden (bool): 是否将隐藏窗口改为最小化
     """
+    if not window_name:
+        # 空串会匹配所有窗口，把整屏窗口一起最小化
+        logger.warning('窗口名称为空，忽略最小化请求')
+        return
     def callback(hwnd, lParam):
         title = get_window_title(hwnd)
         if window_name.lower() in title.lower():
@@ -51,8 +55,11 @@ def minimize_by_name(window_name, convert_hidden=True):
 
 def find_hwnd_by_name(window_name):
     """
-    枚举所有窗口，返回第一个匹配名称的 hwnd
+    枚举所有窗口，返回第一个匹配名称的 hwnd。
+    名称为空时返回 None：空串会让子串判定恒真，把第一个窗口误当成目标。
     """
+    if not window_name:
+        return None
     target = None
     def callback(hwnd, lParam):
         title = get_window_title(hwnd)
