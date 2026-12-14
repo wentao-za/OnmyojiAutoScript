@@ -71,7 +71,15 @@ class DetailsChecks(unittest.TestCase):
         owner.F_SHIKIGAMI_DETAILS_MEDIUM = frame(0, 15286, 496)
         self.assertTrue(owner._detail_panel_open())
 
+        # 前 3 行允许一行偶发读空，但至少两行读到正整数才算展开。
+        owner.F_SHIKIGAMI_DETAILS_MEDIUM = frame(15286, 0, 496)
+        self.assertTrue(owner._detail_panel_open())
+
         owner.F_SHIKIGAMI_DETAILS_MEDIUM = frame(0, 15286, 0)
+        self.assertFalse(owner._detail_panel_open())
+
+        # OCR 返回字符串 0/空串不是正整数，不能当读数。
+        owner.F_SHIKIGAMI_DETAILS_MEDIUM = frame('15286', 0, 0)
         self.assertFalse(owner._detail_panel_open())
 
         # 弹窗盖住一个面板时，另一个面板仍能证明已展开。
@@ -165,11 +173,26 @@ class DetailsChecks(unittest.TestCase):
         self.assertTrue(owner._capture_selection_details(1))
         owner.device.image_save.assert_not_called()
 
+    # ---- 跳轮占位 -------------------------------------------------------
+
+    def test_jump_round_pads_unknown_slots(self):
+        owner = self.owner
+        owner.draft_selected = ['铃彦姬']
+        self.assertEqual(owner._pad_unknown_selection_rounds(3), [2])
+        self.assertEqual(owner.draft_selected, ['铃彦姬', None])
+        self.assertEqual(owner._draft_unknown_rounds, {2})
+        self.assertEqual(owner._pad_unknown_selection_rounds(3), [])
+        self.assertEqual(owner._pad_unknown_selection_rounds(2), [])
+        owner.draft_selected = []
+        self.assertEqual(owner._pad_unknown_selection_rounds(4), [1, 2, 3])
+        self.assertEqual(owner.draft_selected, [None, None, None])
+
     def test_detail_constants_are_bounded(self):
         cls = self.cls
         self.assertLessEqual(cls.DETAIL_CLICK_LIMIT, 3)
         self.assertLess(cls.DETAIL_OPEN_POLL_INTERVAL, cls.DETAIL_OPEN_TIMEOUT)
-        self.assertEqual(cls.DETAIL_PANEL_RANGE_INDEXES, (1, 2))
+        self.assertEqual(cls.DETAIL_OPEN_ROWS, 3)
+        self.assertEqual(cls.DETAIL_OPEN_MIN_HITS, 2)
 
 
 class MemberEntryChecks(unittest.TestCase):

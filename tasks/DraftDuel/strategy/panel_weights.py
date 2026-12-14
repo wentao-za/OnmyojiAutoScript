@@ -65,6 +65,21 @@ def recognize_soul(crop):
     return (name if best >= .94 and margin >= .03 else None), best, margin
 
 
+def _resolve_template(matches, sampled_templates=None):
+    keys = tuple(row['key'] for row in matches)
+    template_key = None
+    if len(keys) == 1:
+        template_key = keys[0]
+    elif keys:
+        if sampled_templates is None:
+            template_key = choice(keys)
+        else:
+            if keys not in sampled_templates:
+                sampled_templates[keys] = choice(keys)
+            template_key = sampled_templates[keys]
+    return template_key
+
+
 def read_panel(result, sampled_templates=None):
     if not result or len(result) != 10:
         return None
@@ -82,21 +97,60 @@ def read_panel(result, sampled_templates=None):
         if narrowed and len(narrowed) < len(matches):
             matches = narrowed
             match_method = 'panel'
-    keys = tuple(row['key'] for row in matches)
-    template_key = None
-    if len(keys) == 1:
-        template_key = keys[0]
-    elif keys:
-        if sampled_templates is None:
-            template_key = choice(keys)
-        else:
-            if keys not in sampled_templates:
-                sampled_templates[keys] = choice(keys)
-            template_key = sampled_templates[keys]
+    template_key = _resolve_template(matches, sampled_templates)
     return dict(name=name, raw_name=raw_name, panel=panel, soul=soul,
                 soul_similarity=similarity, soul_margin=margin,
                 template_key=template_key,
                 template_match=match_method if template_key else None)
+
+
+def read_panel_lazy(task, frame, sampled_templates=None):
+    """按「先名字+御魂、后逐行数值」顺序读取面板，候选唯一后立即停止 OCR。
+
+    返回结构与 read_panel 一致，另附 `ocr_count` 表示本次实际读取的数值行数；
+    未读取的行在 `panel` 中记为 0（未知），不冒充真实数值。
+    """
+    if frame is None:
+        return None
+    image = getattr(getattr(task, 'device', None), 'image', None)
+    if not isinstance(image, np.ndarray):
+        return None
+    if not task.appear(frame):
+        return None
+    try:
+        ranges = frame.matched_ranges
+        frame.optional_ocr_ranges = tuple(range(8))
+        _, targets = frame.range_targets(image.shape, allow_missing_image=True)
+    except (TypeError, ValueError, AttributeError):
+        return None
+    if len(ranges) < 10 or len(targets) < 10:
+        return None
+    raw_name = targets[8].ocr(image)
+    name = normalize_name(raw_name)
+    x, y, w, h = (int(round(value)) for value in ranges[9])
+    if w <= 0 or h <= 0:
+        return None
+    soul, similarity, margin = recognize_soul(image[y:y + h, x:x + w].copy())
+    matches = list(name_soul_index().get((name, soul), ()))
+    match_method = 'name_soul'
+    panel = [0] * 8
+    ocr_count = 0
+    for index in range(8):
+        if len(matches) <= 1:
+            break
+        value = targets[index].ocr(image)
+        ocr_count += 1
+        panel[index] = value if isinstance(value, int) else 0
+        narrowed = [row for row in matches if row['panel'][index] == value]
+        if narrowed and len(narrowed) < len(matches):
+            matches = narrowed
+            match_method = 'panel'
+    template_key = _resolve_template(matches, sampled_templates)
+    return dict(name=name, raw_name=raw_name, panel=tuple(panel), soul=soul,
+                soul_similarity=similarity, soul_margin=margin,
+                template_key=template_key,
+                template_match=match_method if template_key else None,
+                ocr_count=ocr_count)
 
 
 def template_for(name, key):

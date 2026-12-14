@@ -32,11 +32,14 @@ class DraftDuelDeploymentMixin:
 
     def _capture_deployment_hand_templates(self, countdown=None):
         """大轮首次进入上阵，按手牌从左到右绑定此前五次选人名单。"""
-        if len(getattr(self, 'draft_hand_templates', ())) == 5:
-            return True
         names = tuple(getattr(self, 'draft_selected', ()))
-        if len(names) != 5 or len(set(names)) != 5:
+        if len(names) != 5:
             return False
+        real_names = tuple(name for name in names if name)
+        if len(set(real_names)) != len(real_names) or not 3 <= len(real_names) <= 5:
+            return False
+        if len(getattr(self, 'draft_hand_templates', ())) == len(real_names):
+            return True
         if type(countdown) is not int or not 1 <= countdown <= 60:
             return False
         epoch = getattr(self, '_draft_deploy_epoch', 0)
@@ -51,10 +54,10 @@ class DraftDuelDeploymentMixin:
                 getattr(crop, 'size', 0) == 0 for crop in result):
             return False
         self._draft_hand_capture_clock = None
-        templates = [(name, crop.copy()) for name, crop in zip(names, result)]
+        templates = [(name, crop.copy()) for name, crop in zip(names, result) if name]
         self.draft_hand_templates = tuple(templates)
-        logger.info(f'DraftDuel 已按选人顺序保存五个手牌中段：{names}，'
-                    f'top_scale={HAND_MIDDLE_FIGHT_SCALE}')
+        logger.info(f'DraftDuel 已按选人顺序保存手牌中段：{list(real_names)}，'
+                    f'未知槽位不建模板，top_scale={HAND_MIDDLE_FIGHT_SCALE}')
         self._save_draft_checkpoint('fight')
         return True
 
@@ -133,7 +136,7 @@ class DraftDuelDeploymentMixin:
                     continue
                 if target in used:
                     target = next((name for name in (*planned, *self.draft_selected)
-                                   if name not in used), None)
+                                   if name and name not in used), None)
                 if target is not None:
                     lineup.append(target)
                     used.add(target)
@@ -144,7 +147,7 @@ class DraftDuelDeploymentMixin:
         if weights is None:
             table = battle_stats._tally('fielded')
             weights = {name: battle_stats.field_bonus(name, table)
-                       for name in set((*self.draft_selected, *mate))}
+                       for name in set((*self.draft_selected, *mate)) if name}
         signature = tuple(sorted(weights.items()))
         if signature != getattr(self, '_draft_logged_field_weights', None):
             logger.info(f'DraftDuel 实战权重已启用：'

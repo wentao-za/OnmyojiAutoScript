@@ -10,6 +10,30 @@ from tasks.DraftDuel.strategy import battle_stats
 
 
 class DraftDuelCooperationMixin:
+    @staticmethod
+    def _real_names(values):
+        """取名单里的可识别实名，None/空串代表未知槽位。"""
+        return tuple(name for name in (values or ()) if isinstance(name, str) and name)
+
+    def _partial_roster_active(self):
+        return getattr(self, '_draft_partial_applied_round', -1) == getattr(self, 'draft_big_round', 0)
+
+    def _picks_valid(self, picks, allow_partial, remote_partial):
+        if not isinstance(picks, (list, tuple)) or len(picks) > 5:
+            return False
+        real = [name for name in picks if name is not None]
+        if any(not isinstance(name, str) or not name for name in real):
+            return False
+        if len(set(real)) != len(real):
+            return False
+        if any(normalize_name(name) != name for name in real):
+            return False
+        if len(picks) == 5 and len(real) == 5:
+            return True
+        if allow_partial:
+            return True
+        return bool(remote_partial and len(picks) == 5 and len(real) >= 3)
+
     def _publish_draft_abort(self, reason):
         settings = getattr(getattr(self, 'config', None), 'draft_duel', None)
         runtime = getattr(getattr(self, 'config', None), 'cooperation_runtime', None)
@@ -63,6 +87,7 @@ class DraftDuelCooperationMixin:
                    'pick_decision': getattr(self, '_draft_pick_decision', None),
                    'lineup_plan': getattr(self, '_draft_lineup_plan', None),
                    'peer_rescued': list(getattr(self, '_draft_peer_rescued', ())),
+                   'partial': self._partial_roster_active(),
                    'draft_rounds': list(getattr(self, '_draft_transcript', {}).values())}
         if payload != getattr(self, '_draft_published_state', None):
             runtime.publish_battle_state('DraftDuel', peer, self._draft_session, payload)
@@ -81,14 +106,16 @@ class DraftDuelCooperationMixin:
         self._draft_peer_transcript = data.get('draft_rounds', [])
         picks = data.get('picks', [])
         rounds = data.get('rounds', [])
-        if ((not allow_partial and len(picks) != 5) or len(picks) > 5 or
-                len(set(picks)) != len(picks) or any(normalize_name(n) != n for n in picks)):
-            rescued = () if allow_partial else self._usable_peer_rescued_roster()
+        remote_partial = bool(data.get('partial'))
+        if not self._picks_valid(picks, allow_partial, remote_partial):
+            rescued = (() if allow_partial else
+                       self._usable_peer_rescued_roster(
+                           allow_partial=bool(remote_partial or self._partial_roster_active())))
             if not rescued:
                 self._log_sync_wait(f'协同脚本 {peer} 的五名式神名单不完整或包含未知名称')
                 return False
             # 对侧发不满五名（通常是它自己的阵容详情没打开），改用本机在房间页
-            # 读到的队友五人，先让上阵表算得出来。只在本轮内有效，选人阶段不触发。
+            # 读到的队友名单，先让上阵表算得出来。只在本轮内有效，选人阶段不触发。
             logger.warning(f'DraftDuel 采用房间页读到的队友名单 {list(rescued)}'
                            f'（协同方仅发布 {len(picks)} 名）')
             picks = list(rescued)
@@ -103,20 +130,30 @@ class DraftDuelCooperationMixin:
         self.draft_peer_picks = tuple(picks)
         same_game = data.get('small_game', 0) == getattr(self, 'draft_small_game', 0)
         self.draft_peer_rounds = tuple(rounds) if same_game else ()
-        if same_game and len(self.draft_selected) == len(picks) == 5:
+        own_real = self._real_names(self.draft_selected)
+        picks_real = self._real_names(picks)
+        own_missing = len(self.draft_selected) != 5 or len(own_real) < 5
+        picks_missing = len(picks) != 5 or len(picks_real) < 5
+        roster_ready = (
+            same_game and len(self.draft_selected) == len(picks) == 5
+            and len(own_real) >= 3 and len(picks_real) >= 3
+            and (not own_missing or self._partial_roster_active())
+            and (not picks_missing or remote_partial)
+        )
+        if roster_ready:
             if mode == DraftMatchMode.CAPTAIN:
                 if getattr(self, '_draft_field_weights', None) is None:
                     table = battle_stats._tally('fielded')
                     self._draft_field_weights = {
                         name: battle_stats.field_bonus(name, table)
-                        for name in set((*self.draft_selected, *picks))}
+                        for name in set((*own_real, *picks_real))}
                     payload['field_weights'] = self._draft_field_weights
                     runtime.publish_battle_state('DraftDuel', peer, self._draft_session, payload)
                     self._draft_published_state = payload
                     self._save_draft_checkpoint()
             else:
                 weights = data.get('field_weights')
-                expected = set((*self.draft_selected, *picks))
+                expected = set((*own_real, *picks_real))
                 if not isinstance(weights, dict) or set(weights) != expected or any(
                         type(v) not in (int, float) or not math.isfinite(v) or abs(v) > 8
                         for v in weights.values()):
@@ -154,31 +191,50 @@ class DraftDuelCooperationMixin:
         """
         if allow_partial:
             return
-        if not isinstance(hint, (list, tuple)) or len(hint) != 5 or len(set(hint)) != 5:
+        if not isinstance(hint, (list, tuple)) or len(hint) != 5:
             return
-        if any(not isinstance(name, str) or normalize_name(name) != name for name in hint):
+        real = self._real_names(hint)
+        if any(name is not None and (not isinstance(name, str) or not name) for name in hint):
+            return
+        if len(real) >= 5 and len(set(real)) != len(real):
+            return
+        if len(real) < 5:
+            # 部分名单只在恢复次数用尽、本机已进入兜底模式后才允许采纳。
+            if (not self._partial_roster_active()
+                    or len(real) < 3 or len(set(real)) != len(real)):
+                return
+        if any(normalize_name(name) != name for name in real):
             return
         own = tuple(getattr(self, 'draft_selected', ()))
-        if len(own) >= 5 or tuple(hint) == own:
+        own_real = self._real_names(own)
+        if len(own_real) >= 5 or tuple(hint) == own:
             return
-        if own and not set(hint) & set(own):
+        if own_real and not set(real) & set(own_real):
             return
         logger.warning(f'DraftDuel 采纳对侧读到的本机名单 {list(own)} -> {list(hint)}')
         self.draft_selected = list(hint)
         self._save_draft_checkpoint('rank')
 
-    def _usable_peer_rescued_roster(self):
+    def _usable_peer_rescued_roster(self, allow_partial=False):
         """取本次大轮从房间页读到的队友名单，用作「对方发布名单不完整」时的兜底。
 
         只认同一大轮内采集、五名齐全且与本机名单无交集的结果；否则返回空元组，
-        让调用方退回原来的等待逻辑。
+        让调用方退回原来的等待逻辑。E 兜底启用且恢复用尽时允许含 None 的部分名单。
         """
         rescued = tuple(getattr(self, '_draft_peer_rescued', ()))
-        if len(rescued) != 5 or len(set(rescued)) != 5:
+        if len(rescued) != 5:
+            return ()
+        real = self._real_names(rescued)
+        if len(set(real)) != len(real):
+            return ()
+        if len(real) < 5:
+            if not (allow_partial and len(real) >= 3 and any(name is None for name in rescued)):
+                return ()
+        if any(normalize_name(name) != name for name in real):
             return ()
         if getattr(self, '_draft_peer_rescued_round', -1) != getattr(self, 'draft_big_round', 0):
             return ()
-        if not set(rescued).isdisjoint(getattr(self, 'draft_selected', ())):
+        if not set(real).isdisjoint(self._real_names(getattr(self, 'draft_selected', ()))):
             return ()
         return rescued
 
@@ -308,6 +364,10 @@ class DraftDuelCooperationMixin:
             logger.warning(f'DraftDuel 中止名单恢复：本方与队友名单出现交集 {overlap}，'
                            f'疑似读到对方视图，保持原名单')
             return
+        # 恢复次数用尽后的 E 兜底候选：只数 OCR 直接识别出的实名，选人记录回填不计数。
+        self._remember_partial_candidate('_draft_own_partial', self._partial_rescued_roster(names))
+        if peer_names:
+            self._remember_partial_candidate('_draft_peer_partial', self._partial_rescued_roster(peer_names))
         # 队友名单原本只打一行日志就随函数返回丢弃，导致「一边读成功」救不了另一边。
         # 先在这里留存（本机名单随后即使失败也不影响这条），由 payload 的
         # peer_rescued 送给对端。队友视图必须关闭 transcript 回填——那是本机的选人记录。
@@ -363,6 +423,66 @@ class DraftDuelCooperationMixin:
             logger.warning(f'DraftDuel 中止名单恢复：识别名单有重复 {final}，保持原名单')
             return None
         return final
+
+    def _partial_rescued_roster(self, names):
+        """OCR 五列 → 允许 None 占位的兜底名单；只认 OCR 实名数 ≥3 且无重复。"""
+        if not names or len(names) != 5:
+            return None
+        final = tuple(normalize_name(raw) if raw else None for raw in names)
+        real = self._real_names(final)
+        if len(real) < 3 or len(set(real)) != len(real):
+            return None
+        return final, len(real)
+
+    def _remember_partial_candidate(self, attr, candidate):
+        if candidate is None:
+            return
+        round_id = getattr(self, 'draft_big_round', 0)
+        final, count = candidate
+        previous = getattr(self, attr, None)
+        if previous and previous[0] == round_id and previous[2] > count:
+            return
+        setattr(self, attr, (round_id, tuple(final), count))
+
+    def _draft_roster_has_missing(self):
+        roster = tuple(getattr(self, 'draft_selected', ()))
+        return len(roster) != 5 or len(self._real_names(roster)) < 5
+
+    def _draft_local_roster_usable(self):
+        """本机名单是否已具备继续上阵规划的条件（5 个槽位且至少 3 个实名）。"""
+        roster = tuple(getattr(self, 'draft_selected', ()))
+        return len(roster) == 5 and len(self._real_names(roster)) >= 3
+
+    def _apply_partial_roster_fallback(self):
+        """E 兜底：本大轮房间页恢复次数用尽后，仍缺位才按可识别名单（≥3 名）继续。
+
+        未知槽位保持 None，不发布、不猜测；队友名单同样取本机在房间页读到的
+        部分结果。只有本机确实拿到 ≥3 个 OCR 实名时才启用，否则维持原等待/超时。
+        """
+        round_id = getattr(self, 'draft_big_round', 0)
+        if getattr(self, '_draft_partial_applied_round', -1) == round_id:
+            return True
+        applied = False
+        own = tuple(getattr(self, 'draft_selected', ()))
+        if len(own) != 5 or len(self._real_names(own)) < 5:
+            candidate = getattr(self, '_draft_own_partial', None)
+            if candidate and candidate[0] == round_id and candidate[2] >= 3:
+                self.draft_selected = list(candidate[1])
+                logger.warning(f'DraftDuel 房间页恢复次数已用尽，按可识别名单继续：'
+                               f'{candidate[2]}/5 名，未知槽位留空 {list(candidate[1])}')
+                applied = True
+        peer_candidate = getattr(self, '_draft_peer_partial', None)
+        if peer_candidate and peer_candidate[0] == round_id and peer_candidate[2] >= 3:
+            self._draft_peer_rescued = tuple(peer_candidate[1])
+            self._draft_peer_rescued_round = round_id
+            logger.warning(f'DraftDuel 房间页恢复次数已用尽，队友名单按可识别名单继续：'
+                           f'{peer_candidate[2]}/5 名 {list(peer_candidate[1])}')
+            applied = True
+        if applied:
+            self._draft_roster_partial = True
+            self._draft_partial_applied_round = round_id
+            self._save_draft_checkpoint('rank')
+        return applied
 
     def _wait_roster_view(self, rule, deadline, leave_check=False):
         """等待某素材出现；leave_check 时连续多帧既无素材又无房间页则判离场。"""

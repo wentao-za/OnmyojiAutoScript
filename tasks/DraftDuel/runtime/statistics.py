@@ -77,7 +77,8 @@ class DraftDuelStatisticsMixin:
         logger.warning('DraftDuel 番胜数不可读，保留上次有效值')
 
     def _record_small_game_stats(self):
-        if len(getattr(self, 'draft_selected', ())) != 5:
+        roster = tuple(getattr(self, 'draft_selected', ()))
+        if len(roster) != 5 or any(not name for name in roster):
             return
         if not self._can_record_stats():
             return
@@ -120,7 +121,8 @@ class DraftDuelStatisticsMixin:
     def _finalize_round_stats(self, *, completed, reason=''):
         if not self._can_record_stats():
             return
-        if len(getattr(self, 'draft_selected', ())) != 5 or not hasattr(self, '_stats_round_id'):
+        roster = tuple(getattr(self, 'draft_selected', ()))
+        if len(roster) != 5 or any(not name for name in roster) or not hasattr(self, '_stats_round_id'):
             return
         if self._stats_round_finalized:
             return

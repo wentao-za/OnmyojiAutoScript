@@ -26,7 +26,9 @@ class DraftDuelRecoveryMixin:
         '_draft_offer', '_draft_pick_decision', '_draft_lineup_plan',
         '_draft_small_game_result', '_draft_end_recorded', '_draft_transcript', '_draft_peer_transcript',
         '_draft_deployment_overrides', '_draft_theoretical_lineup',
-        '_draft_match_state',
+        '_draft_match_state', '_draft_partial_applied_round',
+        '_draft_roster_partial', '_draft_own_partial', '_draft_peer_partial',
+        '_draft_peer_rescued', '_draft_peer_rescued_round',
         '_draft_deploy_clock_wall', 'draft_planned_lineup',
     )
 
@@ -108,9 +110,10 @@ class DraftDuelRecoveryMixin:
                     return False
                 names = data.get('draft_selected', [])
                 fielded = data.get('draft_fielded', [])
+                real_names = [n for n in names if n is not None] if isinstance(names, list) else []
                 if (not isinstance(names, list) or len(names) > 5 or
-                        any(not isinstance(n, str) or not n for n in names) or
-                        len(set(names)) != len(names) or not isinstance(fielded, list) or
+                        any(n is not None and (not isinstance(n, str) or not n) for n in names) or
+                        len(set(real_names)) != len(real_names) or not isinstance(fielded, list) or
                         any(n not in names for n in fielded) or len(fielded) > 3 or
                         len(set(fielded)) != len(fielded) or data.get('phase') not in
                         ('lobby', 'select', 'rank', 'fight', 'battle', 'settlement')):

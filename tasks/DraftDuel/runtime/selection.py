@@ -13,14 +13,16 @@ class DraftDuelSelectionMixin:
     DETAIL_OPEN_TIMEOUT = 1.5
     DETAIL_CLICK_LIMIT = 3
     DETAIL_PANEL_SIDES = ('MEDIUM', 'RIGHT', 'LEFT')
-    DETAIL_PANEL_RANGE_INDEXES = (1, 2)
+    DETAIL_OPEN_ROWS = 3
+    DETAIL_OPEN_MIN_HITS = 2
 
     def _detail_panel_open(self) -> bool:
-        """属性详情面板正判据：任一面板能读到「生命」「防御」两行数值。
+        """属性详情面板正判据：任一面板前 3 行数值里至少 2 行读到正整数。
 
         「属性详情」放大镜图标消失既可能是面板已展开（图标被面板自身盖住），也可能是
-        被技能弹窗盖住，所以不能拿图标当判据。改用面板内容本身：面板展开后每张卡都有
-        8 行数值，未展开时那里是雷达图。弹窗只盖住部分面板，因此任一面板命中即可。
+        被技能弹窗盖住，所以不能拿图标当判据。面板展开后前 3 行（攻击/生命/防御）在
+        面板模型里的可读率都是 100%，而 OCR 读空会被修订成数字 0；因此按「>0 的行数」
+        判断，允许单行偶发读空，不再用 `not value` 把「读到 0」当成「面板未展开」。
         """
         image = getattr(self.device, 'image', None)
         if image is None or not hasattr(image, 'shape'):
@@ -30,11 +32,13 @@ class DraftDuelSelectionMixin:
             if frame is None:
                 continue
             try:
+                frame.optional_ocr_ranges = tuple(range(self.DETAIL_OPEN_ROWS))
                 _, targets = frame.range_targets(image.shape, allow_missing_image=True)
             except (TypeError, ValueError) as error:
                 logger.warning(f'DraftDuel 详情帧不可用：{side} {error}')
                 continue
-            for index in self.DETAIL_PANEL_RANGE_INDEXES:
+            hits = 0
+            for index in range(self.DETAIL_OPEN_ROWS):
                 if index >= len(targets):
                     break
                 try:
@@ -42,10 +46,10 @@ class DraftDuelSelectionMixin:
                 except Exception as error:  # OCR 引擎异常不应让整轮选人中断
                     logger.warning(f'DraftDuel 详情区间 OCR 失败：{side}#{index} {error}')
                     break
-                if not value:
-                    break
-            else:
-                return True
+                if isinstance(value, int) and value > 0:
+                    hits += 1
+                    if hits >= self.DETAIL_OPEN_MIN_HITS:
+                        return True
         return False
 
     def _wait_detail_panel_open(self, timeout=None) -> bool:
@@ -129,6 +133,19 @@ class DraftDuelSelectionMixin:
         ready = all(name or counts[index] >= 2 for index, name in enumerate(names))
         return names, ready
 
+    def _pad_unknown_selection_rounds(self, number):
+        """跳轮时给缺失轮次补 None 占位，保持五个名字与头像位置一一对应。"""
+        if number <= len(self.draft_selected) + 1:
+            return []
+        missing = list(range(len(self.draft_selected) + 1, number))
+        unknown_rounds = getattr(self, '_draft_unknown_rounds', None)
+        if not isinstance(unknown_rounds, set):
+            unknown_rounds = self._draft_unknown_rounds = set()
+        for _ in missing:
+            self.draft_selected.append(None)
+        unknown_rounds.update(missing)
+        return missing
+
     def _select_shikigami(self) -> bool:
         """按轮次选人，空位消失确认成功；仅进入等待匹配，不接入战斗。"""
         if not hasattr(self, 'draft_selected'):
@@ -204,10 +221,16 @@ class DraftDuelSelectionMixin:
                 self._log_selection_wait(f'轮次文字={raw_number!r}，解析结果={number}，已选轮次={sorted(confirmed)}')
                 time.sleep(0.3)
                 continue
-            if number != len(self.draft_selected) + 1:
+            missing = self._pad_unknown_selection_rounds(number)
+            if missing:
+                confirmed.update(missing)
+                self._draft_candidate_round = None
+                logger.warning(f'DraftDuel 选人阶段跳轮：缺少第{missing}名记录，'
+                               f'当前识别到第{number}名，按未知占位继续')
+                self._save_draft_checkpoint('select')
+            elif number != len(self.draft_selected) + 1:
                 self._draft_candidate_round = None
                 self._log_selection_wait(f'识别到第{number}名，记录中已选{len(self.draft_selected)}名，等待轮次一致')
-                # 不跳轮记录，确保五个名字与头像位置始终一一对应。
                 time.sleep(0.3)
                 continue
             # 必须先看到本轮空位，避免队友等待期间误点旧候选。
@@ -219,7 +242,7 @@ class DraftDuelSelectionMixin:
             if not self._capture_selection_details(number):
                 time.sleep(0.3)
                 continue
-            from tasks.DraftDuel.strategy.panel_weights import DETAIL_FRAMES, read_panel
+            from tasks.DraftDuel.strategy.panel_weights import DETAIL_FRAMES, read_panel_lazy
             if sampled_round != number:
                 sampled_round = number
                 sampled_templates.clear()
@@ -228,12 +251,16 @@ class DraftDuelSelectionMixin:
                 panels = cached[1]
             else:
                 panels = []
+                started_at = time.monotonic()
                 for side in DETAIL_FRAMES:
                     frame = getattr(self, f'F_SHIKIGAMI_DETAILS_{side}', None)
-                    panels.append(read_panel(self.runframe(frame), sampled_templates.setdefault(side, {}))
+                    panels.append(read_panel_lazy(self, frame, sampled_templates.setdefault(side, {}))
                                   if frame is not None and isinstance(self.device.image, np.ndarray) else None)
                 if all(panel and panel['template_key'] for panel in panels):
                     self._draft_panel_snapshot = (number, panels)
+                    ocr_count = sum(panel.get('ocr_count', 0) for panel in panels if panel)
+                    logger.info(f'DraftDuel 第{number}名面板读取：用时{time.monotonic() - started_at:.2f}s，'
+                                f'数值 OCR {ocr_count} 次')
             raw_names = [panel['raw_name'] if panel and panel['name'] else
                          getattr(self, f'O_SHIKIGAMI_NAME_{i}').ocr(self.device.image)
                          for i, panel in enumerate(panels, 1)]
@@ -259,7 +286,9 @@ class DraftDuelSelectionMixin:
                         continue
                 else:
                     from tasks.DraftDuel.strategy.runtime_policy import choose_pick as runtime_pick
-                    pick = runtime_pick(self, [name for name in names if name], team=self.draft_selected,
+                    team = (self.draft_selected if all(self.draft_selected)
+                            else [name for name in self.draft_selected if name])
+                    pick = runtime_pick(self, [name for name in names if name], team=team,
                                         **({'template_keys': template_keys} if template_keys else {}))
             except ValueError as exc:
                 logger.warning(f'DraftDuel 候选无法选择：{exc}')
@@ -281,7 +310,7 @@ class DraftDuelSelectionMixin:
                     'raw_offers': list(raw_names),
                     'pick': pick.name,
                     'pick_slot': names.index(pick.name) + 1,
-                    'team': list(self.draft_selected),
+                    'team': [name for name in self.draft_selected if name],
                 }
                 if any(panels):
                     self._draft_transcript[number]['panels'] = panels

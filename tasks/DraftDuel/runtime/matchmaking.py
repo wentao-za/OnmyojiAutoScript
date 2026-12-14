@@ -121,6 +121,13 @@ class DraftDuelMatchmakingMixin:
                     else:
                         self._release_deployment_templates()
                 roster_ok = self._sync_draft_state(require_auto=require_auto)
+                if (roster_ok and self._draft_roster_has_missing()
+                        and not (self._partial_roster_active()
+                                 and self._draft_local_roster_usable())):
+                    # 本机名单缺位（跳轮留下的未知槽位）同样要触发房间页恢复；
+                    # 恢复次数用尽且已有 ≥3 个实名后才进入 E 兜底。
+                    roster_ok = False
+                    self._log_sync_wait('本机名单存在未识别的轮次，等待房间页恢复')
                 auto_ok = (not require_auto) or (self._draft_auto_ready_after is not None)
                 if not roster_ok or not auto_ok:
                     if roster_ok:
@@ -148,8 +155,12 @@ class DraftDuelMatchmakingMixin:
                         elif (getattr(self, '_draft_roster_rescue_count', 0) >= ROSTER_RESCUE_LIMIT
                               and getattr(self, '_draft_rescue_exhausted_round', -1) != rescue_round):
                             self._draft_rescue_exhausted_round = rescue_round
-                            logger.warning('DraftDuel 本大轮房间页名单恢复次数已用尽，'
-                                           '改为等待协同方补齐名单')
+                            if self._apply_partial_roster_fallback():
+                                logger.warning('DraftDuel 本大轮房间页名单恢复次数已用尽，'
+                                               '改按可识别名单继续（未知槽位留空）')
+                            else:
+                                logger.warning('DraftDuel 本大轮房间页名单恢复次数已用尽，'
+                                               '改为等待协同方补齐名单')
                     if now >= progress_deadline:
                         logger.warning('DraftDuel 等待协同方名单超时')
                         return False
