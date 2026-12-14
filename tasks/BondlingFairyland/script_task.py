@@ -32,6 +32,14 @@ class BondlingNumberMax(Exception):
 
 PLATE_COUNT_MAX = 200  # 识盘数量上限(游戏内 x/200), 超出视为识别异常
 
+# 地域序号 -> 中文名(仅用于日志)。界面上的地域文字是「点箭头要去的地方」而非当前地域, 不能拿来判定
+AREA_NAME = {1: '平安京', 2: '逢魔之原'}
+
+# _enter_target_ball 的三种返回
+ENTER_OK = 'ok'              # 进了结契页且契灵名对得上(OCR 读不到时也放行)
+ENTER_MISMATCH = 'mismatch'  # 两次尝试进的都是别的契灵
+ENTER_NO_BALL = 'no_ball'    # 没点进去/没进结契页, 交回 run_stone / run_search 分支
+
 
 class ScriptTask(GameUi, GeneralInvite, GeneralRoom, GeneralBattle, SwitchSoul, BondlingFairylandAssets, WeeklyPurchaseAssets):
     """ 契灵 """
@@ -40,6 +48,8 @@ class ScriptTask(GameUi, GeneralInvite, GeneralRoom, GeneralBattle, SwitchSoul, 
     plate_interval: int = None  # 契灵盘子数量间隔(一般为1)
     _effective_mode: BondlingMode = None  # 生效模式: 智能选盘解析后的 MODE2/3/4; 非 MODE_AUTO 时恒等于配置值
     _auto_degraded: bool = False  # 本轮(单个契灵球)智能选盘识别失败已降级, 降级期间不再重复识别
+    _area_confirmed: int = None  # 本轮已确认站在哪个地域(1 平安京 / 2 逢魔之原); None 表示未知
+    _verify_fail_count: int = 0  # 连续未命中目标契灵的轮数, 达到 3 轮收手
 
     def random_sleep_before_action(self) -> bool:
         """沿用式神活动的行动前随机休息，并在休息后重新检查时间限制。"""
@@ -200,8 +210,14 @@ class ScriptTask(GameUi, GeneralInvite, GeneralRoom, GeneralBattle, SwitchSoul, 
         logger.hr('第四步, 开始战斗准备', 2)
         self.current_count = 0
         self.limit_count = cong.bondling_config.limit_count  # 默认limit_count值
-        logger.hr('Goto bondling area')
-        self.goto_ball_area(BondlingClass.get_index(cong.bondling_config.bondling_stone_class))
+        self._area_confirmed = None
+        self._verify_fail_count = 0
+        logger.hr('前往契灵地域')
+        idx = BondlingClass.get_index(cong.bondling_config.bondling_stone_class)
+        if idx is None:
+            logger.error(f'无法解析契灵配置: {cong.bondling_config.bondling_stone_class}')
+        else:
+            self.goto_ball_area(idx)
 
         if cong.bondling_config.bondling_mode == BondlingMode.MODE1:  # model1只刷探查
             if cong.bondling_config.user_status != UserStatus.ALONE:
@@ -223,7 +239,7 @@ class ScriptTask(GameUi, GeneralInvite, GeneralRoom, GeneralBattle, SwitchSoul, 
             case UserStatus.MEMBER:
                 self.run_member()
             case _:
-                logger.error(f'Unknown user status: {cong.bondling_config.user_status}')
+                logger.error(f'未知的用户身份: {cong.bondling_config.user_status}')
 
     def _create_private_bond_team(self):
         if not self.ensure_private():
@@ -572,7 +588,7 @@ class ScriptTask(GameUi, GeneralInvite, GeneralRoom, GeneralBattle, SwitchSoul, 
         self.capture_setting(detected)
 
     def switch_ball(self):
-        logger.hr('Start switch ball', 2)
+        logger.hr('开始切换契灵柱位', 2)
         cong = self.config.bondling_fairyland
 
         bondling_config = cong.bondling_config
@@ -587,19 +603,30 @@ class ScriptTask(GameUi, GeneralInvite, GeneralRoom, GeneralBattle, SwitchSoul, 
                 self.goto_page(page_bondling_fairyland)
                 continue
             if bondling_config.bondling_mode != BondlingMode.MODE1:
-                if self.ball_click(current_ball_index):
-                    logger.info(f'Current ball index: {current_ball_index} ')
+                target_name = bondling_config.bondling_stone_class.value
+                enter_ret = self._enter_target_ball(target_name, current_ball_index)
+                if enter_ret == ENTER_OK:
+                    self._verify_fail_count = 0
+                    logger.info(f'当前柱位: {current_ball_index}')
+                elif enter_ret == ENTER_MISMATCH:
+                    # 契灵不符只是选错了位置, 不消耗式盘, 直接进下一轮; 连续 3 轮说明地域/柱位假设失效
+                    self._verify_fail_count += 1
+                    logger.error(f'目标契灵[{target_name}] 第 {self._verify_fail_count} 轮未命中')
+                    if self._verify_fail_count >= 3:
+                        logger.error('连续 3 轮未命中目标契灵, 结束本轮任务')
+                        break
+                    continue
                 else:
                     if self.run_stone(bondling_config.bondling_stone_enable):
                         continue
                     elif bondling_config.bondling_search_enable and bondling_config.user_status == UserStatus.ALONE:
                         if self.run_search(bondling_config, limit_cnt=random.randint(5, 20)):
-                            logger.info('Bondling search finish, try to run catch')
+                            logger.info('探查完成, 尝试结契')
                             continue
                         else:
                             break  # 时间到了或次数到了直接退出
                     else:
-                        logger.info('No bondling stone, exit')
+                        logger.info('没有鸣契石可用, 退出')
                         break
                 # 检查结契设置
                 if self._is_auto_mode():
@@ -620,17 +647,17 @@ class ScriptTask(GameUi, GeneralInvite, GeneralRoom, GeneralBattle, SwitchSoul, 
                 try:
                     # 执行捕捉
                     if self.run_catch(bondling_config, battle_config):
-                        logger.info(f'Catch successful and current ball number: {current_ball_index} ')
+                        logger.info(f'结契成功, 当前柱位: {current_ball_index}')
                     else:
                         break
                 except BondlingNumberMax:
-                    logger.error('Bondling number max, exit')
+                    logger.error('结契数量已达上限, 退出')
                     break
             else:
                 # 否则就是模式1
                 break
 
-        logger.info('BondlingFairyland task finished')
+        logger.info('契灵之境任务结束')
         # 队长整个任务到此结束(无结契石/盘子耗尽/球数耗尽/BondlingNumberMax/
         # run_catch 内次数或时间到)，统一在这里通知队员收尾退出；
         # peer 为空或 ALONE 时 _notify_bondling_completion 内部自动跳过。
@@ -824,19 +851,22 @@ class ScriptTask(GameUi, GeneralInvite, GeneralRoom, GeneralBattle, SwitchSoul, 
         """
 
         def get_click_target(ind: int):
-            """获取对应契灵点击位置"""
+            """获取对应契灵点击位置
+
+            每地域 4 根柱、契灵位置固定, 8 种契灵按序号折回地域内柱位 1..4:
+            1-4 落在平安京柱 1-4, 5-8 落在逢魔之原柱 1-4。
+            """
             match = {
                 1: self.C_STONE_1,
                 2: self.C_STONE_2,
                 3: self.C_STONE_3,
                 4: self.C_STONE_4,
-                5: self.C_STONE_5,
             }
             return match[(ind - 1) % 4 + 1]
 
         click_target = get_click_target(index)
         click_count = 0
-        logger.info(f'Click ball index: {index}')
+        logger.info(f'点击柱位: {index}')
         while 1:
             self.screenshot()
             if self.appear(self.I_BALL_HELP):
@@ -848,25 +878,139 @@ class ScriptTask(GameUi, GeneralInvite, GeneralRoom, GeneralBattle, SwitchSoul, 
                 click_count += 1
 
     def goto_ball_area(self, index: int):
-        """进入契灵对应地域,最终在探查界面"""
+        """进入契灵对应地域, 最终停在探查界面(保留旧接口, 内部统一走 ensure_area)"""
+        self.ensure_area(self._area_of_index(index), force=True)
 
-        def get_click_area(ind: int):
-            """获取对应契灵地域点击位置"""
-            if 1 <= ind <= 4:  # 平安京
-                return self.C_AREA_1
-            if 5 <= ind <= 8:  # 逢魔之原
-                return self.C_AREA_2
-            return None
+    def _area_of_index(self, index: int) -> int:
+        """契灵序号 -> 地域序号: 1-4 平安京, 5-8 逢魔之原"""
+        return 1 if 1 <= index <= 4 else 2
 
-        # 进入地域页面
-        while True:
+    def ensure_area(self, area: int, force: bool = False) -> bool:
+        """确保当前站在目标地域
+
+        旧实现用「左下地域按钮重新出现」当切换完成信号, 而它在地域页消失、一点下去
+        切换动画期就回来了, 于是 0.7 秒就宣告成功(2026-12-03 打到错误契灵的直接原因)。
+        改用「地图插画 I_CHECK_AREA 消失 + 探查界面元素出现 + 1 秒稳定」判定。
+
+        :param area: 1 平安京 / 2 逢魔之原
+        :param force: 本轮已确认过也强制重切(契灵名对不上时用)
+        """
+        if not force and self._area_confirmed == area:
+            return True
+        if not self._open_area_page():
+            logger.error('无法打开地域选择页面')
+            return False
+        btn_name = 'area_1' if area == 1 else 'area_2'
+        btn = self.C_AREA_1 if area == 1 else self.C_AREA_2
+        for attempt in range(3):
+            logger.info(f'切换地域: 目标={AREA_NAME.get(area, area)}, 点击 {btn_name} (第{attempt + 1}次)')
+            self.click(btn, interval=1.5)
+            if self._wait_area_page_closed():
+                self._area_confirmed = area
+                return True
+        logger.error(f'切换地域失败: {AREA_NAME.get(area, area)}')
+        self._area_confirmed = None
+        return False
+
+    def _open_area_page(self, timeout: float = 15) -> bool:
+        """打开地域选择页, 以地图插画 I_CHECK_AREA 出现为准(该图仅此页命中 0.99, 其余页面 <=0.47)"""
+        timer = Timer(timeout).start()
+        while not timer.reached():
             self.screenshot()
-            if self.appear(self.I_CHECK_AREA, interval=0.6):
-                break
+            if self.appear(self.I_CHECK_AREA):
+                return True
             if self.appear_then_click(self.I_BALL_AREA, interval=1.2):
                 continue
-        # 点击对应地域并返回契灵主界面
-        self.ui_click(get_click_area(index), self.I_BALL_AREA, interval=0.8)
+            sleep(0.3)
+        return False
+
+    def _wait_area_page_closed(self, timeout: float = 12) -> bool:
+        """等地域页真正关闭并回到探查界面"""
+        timer = Timer(timeout).start()
+        while not timer.reached():
+            self.screenshot()
+            if self.appear(self.I_CHECK_AREA):
+                sleep(0.5)
+                continue
+            if self.in_search_ui():
+                sleep(1.0)  # 等地域切换动画与柱位渲染稳定
+                return True
+            sleep(0.5)
+        return False
+
+    def _read_bondling_class(self, retry: int = 3) -> str:
+        """读结契页左侧的契灵名(竖排 2~3 字, Single 模式原生可读, 实测 0.99~1.00)"""
+        for i in range(retry):
+            if i:
+                sleep(0.6)
+            self.screenshot()
+            name = (self.O_B_BONDLING_CLASS.ocr(self.device.image) or '').strip()
+            if name:
+                return name
+        return ''
+
+    @staticmethod
+    def _name_match(actual: str, target: str) -> bool:
+        """契灵名比对: 去掉空白后完全相等, 或互相包含(容忍 OCR 漏字)"""
+        a = (actual or '').replace(' ', '')
+        t = (target or '').replace(' ', '')
+        return bool(a) and bool(t) and (a == t or a in t or t in a)
+
+    def _leave_catch_page(self) -> bool:
+        """从结契页退回探查界面; 左上返回连续失效时回落为重进契灵之境"""
+        for _ in range(3):
+            self.screenshot()
+            if self.in_search_ui():
+                return True
+            if self.appear_then_click(self.I_GI_SURE, interval=0.8):  # 万一弹出确认框
+                continue
+            if self.appear_then_click(self.I_BACK_YELLOW, interval=0.8):
+                continue
+        logger.warning('左上返回未生效, 回落为重进契灵之境')
+        self.goto_page(page_bondling_fairyland)
+        self._area_confirmed = None
+        return self.in_search_ui(screenshot=True)
+
+    def _enter_target_ball(self, target_name: str, index: int) -> str:
+        """进入目标契灵的结契页并校验契灵名; 不符则强制重切地域再试一次
+
+        :return: ENTER_OK / ENTER_MISMATCH / ENTER_NO_BALL
+        """
+        slot = (index - 1) % 4 + 1
+        area = self._area_of_index(index)
+        if not self.ensure_area(area):
+            return ENTER_NO_BALL
+
+        for attempt in (1, 2):
+            if not self.ball_click(slot):
+                logger.warning(f'柱位{slot}点击后未进入结契界面')
+                if self.in_catch_ui(screenshot=True):
+                    self._leave_catch_page()
+                return ENTER_NO_BALL
+            if not self._wait_catch_ui(8):
+                logger.warning(f'柱位{slot}进入结契界面超时')
+                if self.in_catch_ui(screenshot=True):
+                    self._leave_catch_page()
+                return ENTER_NO_BALL
+
+            actual = self._read_bondling_class()
+            if not actual:
+                # 读不到不等于错: 放行, 避免把偶发空读当成选错而白扔一次式盘
+                logger.warning(f'契灵校验跳过: 未读到契灵名, 地域={AREA_NAME.get(area, area)} 柱位={slot}')
+                return ENTER_OK
+            if self._name_match(actual, target_name):
+                logger.info(f'契灵校验通过: 期望[{target_name}] 实际[{actual}] '
+                            f'地域={AREA_NAME.get(area, area)} 柱位={slot}')
+                return ENTER_OK
+
+            logger.warning(f'契灵不符: 期望[{target_name}] 实际[{actual}] '
+                           f'地域={AREA_NAME.get(area, area)} 柱位={slot}')
+            self._leave_catch_page()
+            if attempt == 1:
+                self.ensure_area(area, force=True)
+            else:
+                break
+        return ENTER_MISMATCH
 
     def capture_setting(self, mode: BondlingMode) -> None:
         """

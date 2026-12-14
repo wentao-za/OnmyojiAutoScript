@@ -1,8 +1,8 @@
 [
   {
     "itemName": "b_bondling_class",
-    "roiFront": "266,271,79,112",
-    "roiBack": "287,271,36,112",
+    "roiFront": "318,215,70,110",
+    "roiBack": "332,215,36,110",
     "mode": "Single",
     "method": "Default",
     "keyword": "",
@@ -45,15 +45,6 @@
     "description": "鸣契石"
   },
   {
-    "itemName": "b_summon_ball_number",
-    "roiFront": "546,540,100,45",
-    "roiBack": "546,540,100,45",
-    "mode": "Single",
-    "method": "Default",
-    "keyword": "",
-    "description": "召唤契灵数量"
-  },
-  {
     "itemName": "b_ball_number",
     "roiFront": "1186,666,65,26",
     "roiBack": "1186,666,65,26",
@@ -61,23 +52,5 @@
     "method": "Default",
     "keyword": "",
     "description": "抓捕契灵剩余数量"
-  },
-  {
-    "itemName": "friend",
-    "roiFront": "357,89,100,54",
-    "roiBack": "357,89,100,54",
-    "mode": "Single",
-    "method": "Default",
-    "keyword": "",
-    "description": "好友邀请"
-  },
-  {
-    "itemName": "kuaqu",
-    "roiFront": "472,88,100,54",
-    "roiBack": "472,88,100,54",
-    "mode": "Single",
-    "method": "Default",
-    "keyword": "",
-    "description": "跨区邀请"
   }
 ]

@@ -31,10 +31,10 @@ class BondlingClass(str, Enum):
     SNOWBALL = '茨球'
     LITTLE_KURO = '小黑'
 
-    BONDLING_2_1 = '针女'
-    BONDLING_2_2 = '薙魂'
-    BONDLING_2_3 = '月魔兔'
-    BONDLING_2_4 = '狐火'
+    NEEDLE_WEAVER = '针女'
+    NAGINATA_SOUL = '薙魂'
+    MOON_RABBIT = '月魔兔'
+    FOX_FIRE = '狐火'
 
     @staticmethod
     def get_index(value) -> int:
@@ -95,10 +95,10 @@ class BondlingSwitchSoul(ConfigBase):
     azure_basan_switch: str = Field(default='', description='azure_basan_switch_help')
     snowball_switch: str = Field(default='', description='snowball_switch_help')
     little_kuro_switch: str = Field(default='', description='little_kuro_switch_help')
-    bondling_2_1_switch: str = Field(default='', description='bondling_2_1_switch_help')
-    bondling_2_2_switch: str = Field(default='', description='bondling_2_2_switch_help')
-    bondling_2_3_switch: str = Field(default='', description='bondling_2_3_switch_help')
-    bondling_2_4_switch: str = Field(default='', description='bondling_2_4_switch_help')
+    needle_weaver_switch: str = Field(default='', description='needle_weaver_switch_help')
+    naginata_soul_switch: str = Field(default='', description='naginata_soul_switch_help')
+    moon_rabbit_switch: str = Field(default='', description='moon_rabbit_switch_help')
+    fox_fire_switch: str = Field(default='', description='fox_fire_switch_help')
 
     def get_switch_by_enum(self, bondling_enum: BondlingClass) -> tuple[str, tuple[str | int, str | int]]:
         """根据枚举获取对应的 切换类型, (group,team)"""

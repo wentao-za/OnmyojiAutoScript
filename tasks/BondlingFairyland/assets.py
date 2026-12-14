@@ -12,11 +12,6 @@ from module.atom.list import RuleList
 class BondlingFairylandAssets: 
 
 
-	# Click Rule Assets
-	# 安全点击区域
-	C_SAFE_CLICK_AREA = RuleClick(roi_front=(16,239,50,50), roi_back=(16,239,50,50), name="safe_click_area")
-
-
 	# Image Rule Assets
 	# 挑战 
 	I_BALL_FIRE = RuleImage(roi_front=(1140,575,100,100), roi_back=(1140,575,100,100), threshold=0.8, method="Template matching", profile="High", file="./tasks/BondlingFairyland/ball/ball_ball_fire.png")
@@ -24,8 +19,6 @@ class BondlingFairylandAssets:
 	I_BALL_UNLOCK = RuleImage(roi_front=(714,637,31,33), roi_back=(714,637,31,33), threshold=0.8, method="Template matching", profile="High", file="./tasks/BondlingFairyland/ball/ball_ball_unlock.png")
 	# description 
 	I_BALL_LOCK = RuleImage(roi_front=(715,637,29,32), roi_back=(715,637,29,32), threshold=0.8, method="Template matching", profile="High", file="./tasks/BondlingFairyland/ball/ball_ball_lock.png")
-	# 点击式神录 
-	I_BALL_RECORDS = RuleImage(roi_front=(856,566,38,39), roi_back=(856,566,38,39), threshold=0.8, method="Template matching", profile="High", file="./tasks/BondlingFairyland/ball/ball_ball_records.png")
 	# 求援 
 	I_BALL_HELP = RuleImage(roi_front=(963,571,100,100), roi_back=(963,571,100,100), threshold=0.8, method="Template matching", profile="High", file="./tasks/BondlingFairyland/ball/ball_ball_help.png")
 	# 契灵创建队伍 
@@ -45,14 +38,10 @@ class BondlingFairylandAssets:
 	C_STONE_3 = RuleClick(roi_front=(687,505,26,56), roi_back=(0,0,100,100), name="stone_3")
 	# description
 	C_STONE_4 = RuleClick(roi_front=(944,497,22,50), roi_back=(0,0,100,100), name="stone_4")
-	# description
-	C_STONE_5 = RuleClick(roi_front=(1041,494,25,25), roi_back=(0,0,100,100), name="stone_5")
-	# description
-	C_CAP_SUCCESS = RuleClick(roi_front=(317,102,378,363), roi_back=(0,0,100,100), name="cap_success")
 	# 逢魔之原地域
-	C_AREA_2 = RuleClick(roi_front=(689,118,121,77), roi_back=(0,0,100,100), name="area_2")
+	C_AREA_2 = RuleClick(roi_front=(751,112,121,77), roi_back=(751,112,121,77), name="area_2")
 	# 平安京地域
-	C_AREA_1 = RuleClick(roi_front=(628,314,108,137), roi_back=(0,0,100,100), name="area_1")
+	C_AREA_1 = RuleClick(roi_front=(628,314,108,137), roi_back=(628,314,108,137), name="area_1")
 
 
 	# Image Rule Assets
@@ -64,23 +53,11 @@ class BondlingFairylandAssets:
 	I_BF_UNLOCK = RuleImage(roi_front=(822,651,28,28), roi_back=(822,651,28,28), threshold=0.8, method="Template matching", profile="High", file="./tasks/BondlingFairyland/bf/bf_bf_unlock.png")
 	# description 
 	I_BF_STORE = RuleImage(roi_front=(261,632,57,57), roi_back=(261,632,57,57), threshold=0.8, method="Template matching", profile="High", file="./tasks/BondlingFairyland/bf/bf_bf_store.png")
-	# 点击式神录 
-	I_BF_RECORDS = RuleImage(roi_front=(1028,566,43,42), roi_back=(1028,566,43,42), threshold=0.8, method="Template matching", profile="High", file="./tasks/BondlingFairyland/bf/bf_bf_records.png")
-	# 左边第一个球：截屏的时候是火灵 
-	I_BF_LOCAL_1_AZURE_BASAN = RuleImage(roi_front=(237,536,28,25), roi_back=(225,523,53,50), threshold=0.8, method="Template matching", profile="High", file="./tasks/BondlingFairyland/bf/bf_bf_local_1_azure_basan.png")
-	# 第二个，茨球 
-	I_BF_LOCAL_2_SNOWBALL = RuleImage(roi_front=(418,490,24,25), roi_back=(406,475,53,50), threshold=0.8, method="Template matching", profile="High", file="./tasks/BondlingFairyland/bf/bf_bf_local_2_snowball.png")
-	# 截图时是小黑 
-	I_BF_LOCAL_3_LITTLE_KURO = RuleImage(roi_front=(704,509,29,26), roi_back=(690,492,62,58), threshold=0.8, method="Template matching", profile="High", file="./tasks/BondlingFairyland/bf/bf_bf_local_3_little_kuro.png")
-	# description 
-	I_BF_LOCAL_4_NONE = RuleImage(roi_front=(911,488,26,25), roi_back=(899,468,53,56), threshold=0.8, method="Template matching", profile="High", file="./tasks/BondlingFairyland/bf/bf_bf_local_4_none.png")
-	# 镇墓兽 
-	I_BF_LOCAL_5_TOMB_GUARD = RuleImage(roi_front=(1039,487,31,31), roi_back=(1026,481,56,51), threshold=0.8, method="Template matching", profile="High", file="./tasks/BondlingFairyland/bf/bf_bf_local_5_tomb_guard.png")
 
 
 	# Ocr Rule Assets
 	# Ocr-description 
-	O_B_BONDLING_CLASS = RuleOcr(roi=(266,271,79,112), area=(287,271,36,112), mode="Single", method="Default", keyword="", name="b_bondling_class")
+	O_B_BONDLING_CLASS = RuleOcr(roi=(318,215,70,110), area=(332,215,36,110), mode="Single", method="Default", keyword="", name="b_bondling_class")
 	# 低级(百物式盘) 
 	O_B_LOW_NUMBER = RuleOcr(roi=(543,14,96,33), area=(543,14,96,33), mode="DigitCounter", method="Default", keyword="", name="b_low_number")
 	# 中级(千咒式盘) 
@@ -89,25 +66,11 @@ class BondlingFairylandAssets:
 	O_B_HIGH_NUMBER = RuleOcr(roi=(928,17,94,30), area=(928,17,94,30), mode="DigitCounter", method="Default", keyword="", name="b_high_number")
 	# 鸣契石 
 	O_B_STONE_NUMBER = RuleOcr(roi=(1135,16,78,32), area=(1135,16,78,32), mode="DigitCounter", method="Default", keyword="", name="b_stone_number")
-	# 召唤契灵数量 
-	O_B_SUMMON_BALL_NUMBER = RuleOcr(roi=(546,540,100,45), area=(546,540,100,45), mode="Single", method="Default", keyword="", name="b_summon_ball_number")
 	# 抓捕契灵剩余数量 
 	O_B_BALL_NUMBER = RuleOcr(roi=(1186,666,65,26), area=(1186,666,65,26), mode="DigitCounter", method="Default", keyword="", name="b_ball_number")
-	# 好友邀请 
-	O_FRIEND = RuleOcr(roi=(357,89,100,54), area=(357,89,100,54), mode="Single", method="Default", keyword="", name="friend")
-	# 跨区邀请 
-	O_KUAQU = RuleOcr(roi=(472,88,100,54), area=(472,88,100,54), mode="Single", method="Default", keyword="", name="kuaqu")
 
 
 	# Image Rule Assets
-	# 镇墓兽 
-	I_TOMB_GUARD = RuleImage(roi_front=(847,518,30,31), roi_back=(832,501,64,60), threshold=0.8, method="Template matching", profile="High", file="./tasks/BondlingFairyland/capture/capture_tomb_guard.png")
-	# 茨球 
-	I_SNOWBALL = RuleImage(roi_front=(532,375,44,48), roi_back=(512,353,94,93), threshold=0.8, method="Template matching", profile="High", file="./tasks/BondlingFairyland/capture/capture_snowball.png")
-	# 小黑 
-	I_LITTLE_KURO = RuleImage(roi_front=(478,334,77,70), roi_back=(462,318,108,102), threshold=0.8, method="Template matching", profile="High", file="./tasks/BondlingFairyland/capture/capture_little_kuro.png")
-	# 火灵 
-	I_AZURE_BASAN = RuleImage(roi_front=(654,260,48,46), roi_back=(631,235,91,92), threshold=0.8, method="Template matching", profile="High", file="./tasks/BondlingFairyland/capture/capture_azure_basan.png")
 	# description 
 	I_CAP_SUCCESS = RuleImage(roi_front=(210,445,22,21), roi_back=(210,445,22,21), threshold=0.8, method="Template matching", profile="High", file="./tasks/BondlingFairyland/capture/capture_cap_success.png")
 	# description 
@@ -153,28 +116,11 @@ class BondlingFairylandAssets:
 	I_C_MINIMAL_MODE_DISABLE = RuleImage(roi_front=(764,156,46,23), roi_back=(758,148,62,39), threshold=0.8, method="Template matching", profile="High", file="./tasks/BondlingFairyland/capture/capture_c_minimal_mode_disable.png")
 
 
-	# Click Rule Assets
-	# description
-	C_LEFT_1 = RuleClick(roi_front=(167,198,128,265), roi_back=(167,198,128,265), name="left_1")
-	# description
-	C_LEFT_2 = RuleClick(roi_front=(423,226,111,241), roi_back=(423,226,111,241), name="left_2")
-	# description
-	C_LEFT_3 = RuleClick(roi_front=(676,176,107,275), roi_back=(676,176,107,275), name="left_3")
-	# description
-	C_LEFT_4 = RuleClick(roi_front=(918,223,108,235), roi_back=(918,223,108,235), name="left_4")
-
-
 	# Image Rule Assets
-	# description 
-	I_STONE_ENTER = RuleImage(roi_front=(1172,444,38,41), roi_back=(1172,444,38,41), threshold=0.8, method="Template matching", profile="High", file="./tasks/BondlingFairyland/stone/stone_stone_enter.png")
 	# description 
 	I_STONE_SURE = RuleImage(roi_front=(644,621,56,39), roi_back=(618,614,120,52), threshold=0.8, method="Template matching", profile="High", file="./tasks/BondlingFairyland/stone/stone_stone_sure.png")
 	# description 
 	I_BUY_PLUS = RuleImage(roi_front=(765,543,43,40), roi_back=(765,543,43,40), threshold=0.8, method="Template matching", profile="High", file="./tasks/BondlingFairyland/stone/buy_plus.png")
-	# description 
-	I_BUY_ADD = RuleImage(roi_front=(678,540,43,40), roi_back=(678,540,43,40), threshold=0.8, method="Template matching", profile="High", file="./tasks/BondlingFairyland/stone/buy_add.png")
-	# description 
-	I_BUY_SUB = RuleImage(roi_front=(468,540,43,40), roi_back=(468,540,43,40), threshold=0.8, method="Template matching", profile="High", file="./tasks/BondlingFairyland/stone/buy_sub.png")
 	# 关闭购买契灵页面 
 	I_STONE_CLOSE = RuleImage(roi_front=(911,56,42,38), roi_back=(888,49,100,100), threshold=0.8, method="Template matching", profile="High", file="./tasks/BondlingFairyland/stone/stone_stone_close.png")
 

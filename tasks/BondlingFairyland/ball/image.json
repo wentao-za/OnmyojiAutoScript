@@ -6,6 +6,7 @@
     "roiBack": "1140,575,100,100",
     "method": "Template matching",
     "threshold": 0.8,
+    "profile": "High",
     "description": "挑战"
   },
   {
@@ -15,6 +16,7 @@
     "roiBack": "714,637,31,33",
     "method": "Template matching",
     "threshold": 0.8,
+    "profile": "High",
     "description": "description"
   },
   {
@@ -24,16 +26,8 @@
     "roiBack": "715,637,29,32",
     "method": "Template matching",
     "threshold": 0.8,
+    "profile": "High",
     "description": "description"
-  },
-  {
-    "itemName": "ball_records",
-    "imageName": "ball_ball_records.png",
-    "roiFront": "856,566,38,39",
-    "roiBack": "856,566,38,39",
-    "method": "Template matching",
-    "threshold": 0.8,
-    "description": "点击式神录"
   },
   {
     "itemName": "ball_help",
@@ -42,6 +36,7 @@
     "roiBack": "963,571,100,100",
     "method": "Template matching",
     "threshold": 0.8,
+    "profile": "High",
     "description": "求援"
   },
   {
@@ -51,6 +46,7 @@
     "roiBack": "569,491,141,50",
     "method": "Template matching",
     "threshold": 0.8,
+    "profile": "High",
     "description": "契灵创建队伍"
   },
   {
@@ -60,6 +56,7 @@
     "roiBack": "8,582,138,137",
     "method": "Template matching",
     "threshold": 0.8,
+    "profile": "High",
     "description": "地域"
   },
   {
@@ -69,6 +66,7 @@
     "roiBack": "454,337,314,170",
     "method": "Template matching",
     "threshold": 0.8,
+    "profile": "High",
     "description": "地域页面"
   }
 ]
