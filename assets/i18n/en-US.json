@@ -318,5 +318,13 @@
   "custom_preset_enable": "Enable Custom Preset Deployment",
   "custom_preset": "Custom Preset Deployment",
   "quick_loadout_custom_preset_enable_help": "Select quick-loadout presets by stage name; deploy the preset and equip its souls once for each new boss challenge",
-  "quick_loadout_custom_preset_help": "Format: boss_name:(\"group number or name\",\"preset number or name\"); separate entries with semicolons; ALL matches every monster not explicitly configured; OCR mode treats both values as names"
+  "quick_loadout_custom_preset_help": "Format: boss_name:(\"group number or name\",\"preset number or name\"); separate entries with semicolons; ALL matches every monster not explicitly configured; OCR mode treats both values as names",
+  "platform": "Platform",
+  "platform_mode": "Run Mode",
+  "platform_mode_help": "Choose emulator or desktop client. Only the selected path is used; the other path is neither probed nor affected.\nChanges take effect only after the script is restarted: stop this instance on the home page, wait until it is inactive, then start it again. Restarting the OAS backend is not required.",
+  "platform_needs_restart_help": "Platform changed. Restart this script to apply: stop the instance, wait until it is inactive, then start it again.",
+  "emulator": "Emulator",
+  "desktop_client": "Desktop client",
+  "emulator_window_minimize_help": "Start the emulator silently and minimized",
+  "run_background_only_help": "Run the emulator in the background without window or taskbar; restarting the script shows it again (no OAS backend restart needed)"
 }
