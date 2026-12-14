@@ -48,13 +48,15 @@ class ScriptProcess(ScriptWSManager):
         return message
 
     async def start(self):
+        # 先处理残留进程，再宣告 RUNNING：否则 stop() 会把状态改回 INACTIVE，
+        # 广播顺序错乱（进程在跑、界面显示未运行）
+        if self._process:
+            logger.warning(f'脚本 {self.config_name} 的进程对象已存在')
+        if self._process and self._process.is_alive():
+            logger.warning(f'脚本 {self.config_name} 仍在运行，先停止再启动')
+            await self.stop()
         self.state = ScriptState.RUNNING
         await self.broadcast_state({"state": self.state})
-        if self._process:
-            logger.warning(f'Script {self.config_name} is initialized')
-        if self._process and self._process.is_alive():
-            logger.warning(f'Script {self.config_name} is already running and first stop it')
-            self.stop()
         self._process = _SCRIPT_PROCESS_CONTEXT.Process(
             target=func,
             args=(self.config_name, self.state_queue, self.log_pipe_in,),
@@ -68,12 +70,14 @@ class ScriptProcess(ScriptWSManager):
         self.state = ScriptState.INACTIVE
         await self.broadcast_state({"state": self.state})
         if self._process is None:
-            logger.warning(f'Script {self.config_name} process is removed')
+            logger.warning(f'脚本 {self.config_name} 的进程对象不存在')
             return
         if not self._process.is_alive():
-            logger.warning(f'Script {self.config_name} is not running')
+            logger.warning(f'脚本 {self.config_name} 当前未运行')
             return
         self._process.terminate()
+        # 等进程真正退出再让调用方起新进程，否则两个进程会短暂同时抢同一个设备
+        self._process.join(timeout=5)
         self._process = None
 
     async def coroutine_broadcast_state(self):

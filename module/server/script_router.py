@@ -353,17 +353,35 @@ async def script_task_log(script_name: str):
 
 # -------------------------------------- websocket --------------------------------------
 
+def _platform_mode_value(script_name: str) -> str:
+    """读磁盘配置里的运行平台值（str）；读不到返回空串。"""
+    try:
+        mode = mm.config_cache(script_name).script.platform.platform_mode
+        return getattr(mode, 'value', mode)
+    except Exception:
+        return ''
+
+
 def _screenshot_state(script_name: str) -> dict:
     """当前实例的截图权限（随 ws 状态一起下发，供 OASX 置灰「截图」按钮）。
 
     模拟器实例运行中不允许截图（会与运行中实例抢截图通道）；桌面客户端模式始终允许。
+    附带运行中平台与配置平台：两者不等即「改了 platform_mode 但还没重启脚本」。
     """
     try:
         from module.server.script_screenshot import screenshot_service
-        return screenshot_service.permission(script_name)
+        state = screenshot_service.permission(script_name)
     except Exception as e:
-        logger.warning(f'[{script_name}] screenshot permission unavailable: {e}')
-        return {"screenshot_allowed": False, "screenshot_reason": "截图服务不可用"}
+        logger.warning(f'[{script_name}] 截图权限获取失败: {e}')
+        state = {"screenshot_allowed": False, "screenshot_reason": "截图服务不可用"}
+    process = mm.script_process.get(script_name)
+    if process is not None:
+        runtime = getattr(process, 'runtime_mode', '') or ''
+        configured = _platform_mode_value(script_name)
+        state['platform_mode'] = runtime
+        state['platform_mode_configured'] = configured
+        state['needs_restart'] = bool(runtime and configured and runtime != configured)
+    return state
 
 
 @script_app.websocket("/ws/{script_name}")
@@ -401,10 +419,13 @@ async def websocket_endpoint(websocket: WebSocket, script_name: str):
                 log_ws_event(f"ws[{script_name}] response: {schedule_data}")
             elif data == 'start':
                 await script_process.start()
+                # 记录本进程启动时实际使用的平台，供前端判断「改了配置但还没重启」
+                script_process.runtime_mode = _platform_mode_value(script_name)
                 # 起停后截图权限会变（模拟器运行中禁止截图），随状态一起刷新
                 await script_process.broadcast_state(_screenshot_state(script_name))
             elif data == 'stop':
                 await script_process.stop()
+                script_process.runtime_mode = ''
                 await script_process.broadcast_state(_screenshot_state(script_name))
 
     except WebSocketDisconnect:
