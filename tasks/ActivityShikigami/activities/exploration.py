@@ -50,6 +50,9 @@ class ExplorationAct:
         return super()._handle_missing_battle_page(context, config, exit_matcher)
 
     def _clear_exp_rewards(self):
+        # 本层清空后弹「是否前往下一层？」，确定后进入下一层。
+        if self.appear(self.I_UI_CONFIRM) and self._advance_next_layer():
+            return True
         if self.appear(GameUiAssets.I_ACTIVITY_GENERAL_CLOSE_RED):
             # 部分宝箱及战斗结算会额外弹出带关闭按钮的奖励页。
             self.click(GameUiAssets.I_ACTIVITY_GENERAL_CLOSE_RED, interval=0.8)
@@ -72,6 +75,29 @@ class ExplorationAct:
                 raise GameStuckError(f'Exploration reward did not close: {marker.name}')
             return True
         return False
+
+    def _advance_next_layer(self):
+        """层清空：点确定 → 领取通用奖励 → 等下一层加载完成。"""
+        logger.info('探索：本层已清空，确认前往下一层')
+        if not self.appear_then_click(self.I_UI_CONFIRM, interval=0.8):
+            return False
+        if not self._wait_exp(lambda: not self.appear(self.I_UI_CONFIRM), timeout=5):
+            raise GameStuckError('前往下一层的确认弹窗未关闭')
+        # 确定后直接弹通用奖励面板，没有「开启宝箱」这一步。
+        if self._wait_exp(lambda: self.appear(self.I_UI_REWARD), timeout=8):
+            click = self.C_UI_REWARD
+            click.burst_count = 1
+            self.click(click, interval=0.8)
+            if not self._wait_exp(lambda: not self.appear(self.I_UI_REWARD), timeout=5):
+                raise GameStuckError('下一层的通用奖励面板未关闭')
+        # 等切层动画与加载走完，避免下一轮点在过场画面上。
+        if not self._wait_exp(
+                lambda: self.appear(GameUiAssets.I_PAGE_CHECK_ACT_GENERAL_1)
+                and not self.appear(self.I_UI_CONFIRM)
+                and not self.appear(self.I_UI_REWARD), timeout=20):
+            raise GameStuckError('进入下一层后未回到探索页')
+        time.sleep(1.5)
+        return True
 
     @staticmethod
     def _exp_entry_roi(box, viewport, height):
@@ -104,18 +130,20 @@ class ExplorationAct:
     def _enter_exp_entry(self, mode, rule):
         entry = self._find_exp_entry(rule)
         if not entry:
-            logger.info(f'Exploration {mode}: no entry after scanning, mode complete')
+            logger.info(f'探索 {mode}：扫描后未找到入口，该模式结束')
             return False
         # 入口仅点击一次，等待事件最多5秒。
         entry.burst_count = 1
         self.click(entry, interval=0)
-        if self._wait_exp(lambda: self.appear(self.I_EVENT_REWARD)
+        if self._wait_exp(lambda: self.appear(self.I_UI_REWARD)
+                          or self.appear(self.I_UI_CONFIRM)
+                          or self.appear(self.I_EVENT_REWARD)
                           or self._exp_normal_fight_appear()
                           or self.appear(self.I_EVENT_STORY)
                           or self.appear(self.I_EVENT_STORY_SKIP_ENSURE), timeout=5):
             return True
         if mode == 'main':
-            logger.info('Exploration main: no event after one click, mode complete')
+            logger.info('探索主线：点击入口后未出现事件，该模式结束')
             return False
         raise GameStuckError(f'Exploration {mode}: entry did not open after one click')
 
@@ -178,6 +206,12 @@ class ExplorationAct:
         deadline = time.monotonic() + 20
         while time.monotonic() < deadline:
             self.screenshot()
+            # 新版宝箱点入口即弹通用奖励面板；本层清空则弹「前往下一层」。
+            if mode != 'encounter' and (self.appear(self.I_UI_REWARD)
+                                        or self.appear(self.I_UI_CONFIRM)):
+                if not self._clear_exp_rewards():
+                    continue
+                return True
             if self.appear(self.I_EVENT_REWARD):
                 if mode == 'encounter':
                     raise GameStuckError('Encounter unexpectedly opened a chest event')
@@ -235,7 +269,7 @@ class ExplorationAct:
             ('main', '主线'), ('encounter', '遭遇战'), ('branch', '支线')
         ) if label in selected]
         if not enabled_modes:
-            logger.info('Exploration: no modes enabled, skip')
+            logger.info('探索：没有启用任何模式，跳过')
             return
         self.goto_page(pages.PAGE_ACT_GENERAL_1)
         for mode, rule in (('main', self.I_EXP_MAIN), ('encounter', self.I_EXP_ENCOUNTER),
@@ -256,15 +290,17 @@ class ExplorationAct:
                 self._run_exp_event(mode)
                 if mode == 'encounter' and not self._finish_exp_encounter_entry():
                     return
-                if not self._wait_exp(lambda: self._exp_main_ready()):
+                if not self._wait_exp(lambda: self._exp_main_ready(), timeout=20):
                     raise GameStuckError('Exploration event did not return to main page')
                 count += 1
-                logger.info(f'Exploration {mode}: completed {count} events')
+                logger.info(f'探索 {mode}：已完成 {count} 次事件')
 
     def _exp_main_ready(self):
         if self._clear_exp_rewards():
             return False
         return (self.appear(GameUiAssets.I_PAGE_CHECK_ACT_GENERAL_1)
+                and not self.appear(self.I_UI_CONFIRM)
+                and not self.appear(self.I_UI_REWARD)
                 and not self._exp_normal_fight_appear()
                 and not self.appear(self.I_EVENT_REWARD)
                 and not self.appear(self.I_EVENT_STORY)

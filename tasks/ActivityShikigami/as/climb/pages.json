@@ -2,8 +2,8 @@
   {
     "itemName": "to_general_1",
     "imageName": "as_to_general_1.png",
-    "roiFront": "212,403,33,129",
-    "roiBack": "199,390,80,173",
+    "roiFront": "256,193,33,129",
+    "roiBack": "248,187,80,173",
     "method": "Template matching",
     "threshold": 0.8,
     "profile": "High",
@@ -12,8 +12,8 @@
   {
     "itemName": "to_battle_boss",
     "imageName": "as_to_battle_boss.png",
-    "roiFront": "1058,295,112,33",
-    "roiBack": "1026,251,193,125",
+    "roiFront": "967,226,38,134",
+    "roiBack": "958,222,79,171",
     "method": "Template matching",
     "threshold": 0.8,
     "profile": "High",
@@ -22,8 +22,8 @@
   {
     "itemName": "to_battle_ap",
     "imageName": "climb_to_battle_ap.png",
-    "roiFront": "213,251,112,33",
-    "roiBack": "168,206,193,125",
+    "roiFront": "206,399,37,136",
+    "roiBack": "189,380,93,181",
     "method": "Template matching",
     "threshold": 0.8,
     "profile": "High",

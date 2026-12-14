@@ -12,8 +12,8 @@
   {
     "itemName": "event_fight",
     "imageName": "exploration_event_fight.png",
-    "roiFront": "726,328,89,36",
-    "roiBack": "628,299,355,90",
+    "roiFront": "1115,545,103,54",
+    "roiBack": "1082,519,172,131",
     "method": "Template matching",
     "threshold": 0.8,
     "profile": "High",
@@ -22,8 +22,8 @@
   {
     "itemName": "event_fight_fight",
     "imageName": "exploration_event_fight_fight.png",
-    "roiFront": "1088,581,96,44",
-    "roiBack": "1039,543,190,121",
+    "roiFront": "1115,553,96,44",
+    "roiBack": "1069,522,190,121",
     "method": "Template matching",
     "threshold": 0.8,
     "profile": "High",
@@ -72,7 +72,7 @@
   {
     "itemName": "exp_main",
     "imageName": "exploration_exp_main.png",
-    "roiFront": "6,160,58,29",
+    "roiFront": "33,117,58,29",
     "roiBack": "0,90,263,323",
     "method": "Template matching",
     "threshold": 0.8,

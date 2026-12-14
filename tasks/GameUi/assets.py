@@ -190,13 +190,13 @@ class GameUiAssets:
 
 	# Image Rule Assets
 	# 当前活动主界面标志 
-	I_PAGE_CHECK_ACTIVITY = RuleImage(roi_front=(151,18,140,41), roi_back=(141,0,192,69), threshold=0.8, method="Template matching", profile="High", file="./tasks/GameUi/page_checks/page_check_activity.png")
+	I_PAGE_CHECK_ACTIVITY = RuleImage(roi_front=(257,197,36,144), roi_back=(241,187,88,178), threshold=0.8, method="Template matching", profile="High", file="./tasks/GameUi/page_checks/page_check_activity.png")
 	# 门票爬塔主界面标志 
 	I_PAGE_CHECK_BATTLE_PASS = RuleImage(roi_front=(151,18,134,40), roi_back=(141,0,157,67), threshold=0.8, method="Template matching", profile="High", file="./tasks/GameUi/page_checks/page_check_battle_pass.png")
 	# 活动通用子页面2标志 
 	I_PAGE_CHECK_ACT_GENERAL_2 = RuleImage(roi_front=(151,18,134,40), roi_back=(141,0,157,67), threshold=0.8, method="Template matching", profile="High", file="./tasks/GameUi/page_checks/page_check_act_general_2.png")
 	# 活动通用子页面1标志 
-	I_PAGE_CHECK_ACT_GENERAL_1 = RuleImage(roi_front=(150,17,136,41), roi_back=(117,8,213,59), threshold=0.8, method="Template matching", profile="High", file="./tasks/GameUi/page_checks/page_check_act_general_1.png")
+	I_PAGE_CHECK_ACT_GENERAL_1 = RuleImage(roi_front=(38,114,143,35), roi_back=(24,101,213,59), threshold=0.8, method="Template matching", profile="High", file="./tasks/GameUi/page_checks/page_check_act_general_1.png")
 	# 活动体力挑战标志 
 	I_PAGE_CHECK_BATTLE_AP = RuleImage(roi_front=(151,18,141,41), roi_back=(141,0,192,69), threshold=0.8, method="Template matching", profile="High", file="./tasks/GameUi/page_checks/page_check_battle_ap.png")
 	# 活动大富翁主页面 

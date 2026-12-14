@@ -79,11 +79,11 @@ class ActivityShikigamiAssets:
 
 	# Image Rule Assets
 	# 进入爬塔主界面 
-	I_TO_GENERAL_1 = RuleImage(roi_front=(212,403,33,129), roi_back=(199,390,80,173), threshold=0.8, method="Template matching", profile="High", file="./tasks/ActivityShikigami/as/climb/as_to_general_1.png")
+	I_TO_GENERAL_1 = RuleImage(roi_front=(256,193,33,129), roi_back=(248,187,80,173), threshold=0.8, method="Template matching", profile="High", file="./tasks/ActivityShikigami/as/climb/as_to_general_1.png")
 	# 进入首领战斗页面 
-	I_TO_BATTLE_BOSS = RuleImage(roi_front=(1058,295,112,33), roi_back=(1026,251,193,125), threshold=0.8, method="Template matching", profile="High", file="./tasks/ActivityShikigami/as/climb/as_to_battle_boss.png")
+	I_TO_BATTLE_BOSS = RuleImage(roi_front=(967,226,38,134), roi_back=(958,222,79,171), threshold=0.8, method="Template matching", profile="High", file="./tasks/ActivityShikigami/as/climb/as_to_battle_boss.png")
 	#  
-	I_TO_BATTLE_AP = RuleImage(roi_front=(213,251,112,33), roi_back=(168,206,193,125), threshold=0.8, method="Template matching", profile="High", file="./tasks/ActivityShikigami/as/climb/climb_to_battle_ap.png")
+	I_TO_BATTLE_AP = RuleImage(roi_front=(206,399,37,136), roi_back=(189,380,93,181), threshold=0.8, method="Template matching", profile="High", file="./tasks/ActivityShikigami/as/climb/climb_to_battle_ap.png")
 	#  
 	I_TO_BATTLE_AP100 = RuleImage(roi_front=(397,454,107,33), roi_back=(360,409,193,125), threshold=0.8, method="Template matching", profile="High", file="./tasks/ActivityShikigami/as/climb/climb_to_battle_ap100.png")
 
@@ -92,9 +92,9 @@ class ActivityShikigamiAssets:
 	# 宝箱事件 
 	I_EVENT_REWARD = RuleImage(roi_front=(529,78,222,51), roi_back=(524,73,232,61), threshold=0.8, method="Template matching", profile="High", file="./tasks/ActivityShikigami/as/exploration/exploration_event_reward.png")
 	# 战斗事件 
-	I_EVENT_FIGHT = RuleImage(roi_front=(726,328,89,36), roi_back=(628,299,355,90), threshold=0.8, method="Template matching", profile="High", file="./tasks/ActivityShikigami/as/exploration/exploration_event_fight.png")
+	I_EVENT_FIGHT = RuleImage(roi_front=(1115,545,103,54), roi_back=(1082,519,172,131), threshold=0.8, method="Template matching", profile="High", file="./tasks/ActivityShikigami/as/exploration/exploration_event_fight.png")
 	# 战斗 
-	I_EVENT_FIGHT_FIGHT = RuleImage(roi_front=(1088,581,96,44), roi_back=(1039,543,190,121), threshold=0.8, method="Template matching", profile="High", file="./tasks/ActivityShikigami/as/exploration/exploration_event_fight_fight.png")
+	I_EVENT_FIGHT_FIGHT = RuleImage(roi_front=(1115,553,96,44), roi_back=(1069,522,190,121), threshold=0.8, method="Template matching", profile="High", file="./tasks/ActivityShikigami/as/exploration/exploration_event_fight_fight.png")
 	# 开启宝箱 
 	I_EVENT_REWARD_OPEN = RuleImage(roi_front=(1050,558,96,44), roi_back=(1045,552,106,54), threshold=0.8, method="Template matching", profile="High", file="./tasks/ActivityShikigami/as/exploration/exploration_event_reward_open.png")
 	#  
@@ -104,7 +104,7 @@ class ActivityShikigamiAssets:
 	# 遭遇战解锁 
 	I_EVENT_FIGHT_UNLOCK = RuleImage(roi_front=(795,600,33,30), roi_back=(790,595,43,40), threshold=0.8, method="Template matching", profile="High", file="./tasks/ActivityShikigami/as/exploration/exploration_event_fight_unlock.png")
 	#  
-	I_EXP_MAIN = RuleImage(roi_front=(6,160,58,29), roi_back=(0,90,263,323), threshold=0.8, method="Template matching", profile="High", file="./tasks/ActivityShikigami/as/exploration/exploration_exp_main.png")
+	I_EXP_MAIN = RuleImage(roi_front=(33,117,58,29), roi_back=(0,90,263,323), threshold=0.8, method="Template matching", profile="High", file="./tasks/ActivityShikigami/as/exploration/exploration_exp_main.png")
 	#  
 	I_EXP_BRANCH = RuleImage(roi_front=(24,348,58,34), roi_back=(19,85,263,323), threshold=0.8, method="Template matching", profile="High", file="./tasks/ActivityShikigami/as/exploration/exploration_exp_branch.png")
 	#  
@@ -134,7 +134,7 @@ class ActivityShikigamiAssets:
 
 	# Image Rule Assets
 	# 探索入口 
-	I_TO_EXPLORATION = RuleImage(roi_front=(260,204,32,129), roi_back=(244,197,89,169), threshold=0.8, method="Template matching", profile="High", file="./tasks/ActivityShikigami/as/exploration/exp_to_exploration.png")
+	I_TO_EXPLORATION = RuleImage(roi_front=(256,194,32,129), roi_back=(244,189,89,169), threshold=0.8, method="Template matching", profile="High", file="./tasks/ActivityShikigami/as/exploration/exp_to_exploration.png")
 
 
 	# Click Rule Assets

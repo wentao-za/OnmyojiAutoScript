@@ -2,8 +2,8 @@
   {
     "itemName": "page_check_activity",
     "imageName": "page_check_activity.png",
-    "roiFront": "151,18,140,41",
-    "roiBack": "141,0,192,69",
+    "roiFront": "257,197,36,144",
+    "roiBack": "241,187,88,178",
     "method": "Template matching",
     "threshold": 0.8,
     "profile": "High",
@@ -32,8 +32,8 @@
   {
     "itemName": "page_check_act_general_1",
     "imageName": "page_check_act_general_1.png",
-    "roiFront": "150,17,136,41",
-    "roiBack": "117,8,213,59",
+    "roiFront": "38,114,143,35",
+    "roiBack": "24,101,213,59",
     "method": "Template matching",
     "threshold": 0.8,
     "profile": "High",
